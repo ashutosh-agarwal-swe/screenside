@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Screenside PDF Tools</title>
 <meta name="referrer" content="no-referrer">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-eoWwOdUZNxDK3tPJFNxZMtgO6FvHajx0+kevqJ/7gjo=' 'wasm-unsafe-eval' blob:; worker-src blob:; child-src blob:; style-src 'unsafe-inline'; img-src blob: data:; connect-src 'none'; font-src 'none'; media-src 'none'; object-src 'none'; frame-src 'none'; manifest-src 'none'; form-action 'none'; base-uri 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-wJ9td676UOTkdqUpHs+ehi0Pw/EM+6omMUvbb+N88h0=' 'wasm-unsafe-eval' blob:; worker-src blob:; child-src blob:; style-src 'unsafe-inline'; img-src blob: data:; connect-src 'none'; font-src 'none'; media-src 'none'; object-src 'none'; frame-src 'none'; manifest-src 'none'; form-action 'none'; base-uri 'none'">
 <style>
 /* Layout idea: a light table. One fixed header, then a single view at a time: tool shelf, tool bench, page desk or page editor. */
 :root {
@@ -2487,9 +2487,56 @@ async function ghostscript(args, files, onPage) {
     });
   } finally { w.terminate(); URL.revokeObjectURL(wUrl); }
 }
+/* what Ghostscript leaves non-conforming or drops: annotations not marked for printing (it removes them, links included),
+   attachments in PDF/A-1 and -2 (forbidden there) and attachments in PDF/A-3 without the date and relationship it requires */
+async function pdfaPrep(bytes, level) {
+  let doc; try { doc = await PDFDocument.load(bytes, { updateMetadata: false }); } catch { return bytes; }
+  const N = PDFName.of, ctx = doc.context, specs = [];
+  let changed = false;
+  const names = doc.catalog.lookup(N("Names"));
+  const tree = names instanceof PDFDict ? names.lookup(N("EmbeddedFiles")) : null;
+  if (tree instanceof PDFDict) {
+    if (level < 3) { names.delete(N("EmbeddedFiles")); changed = true; }
+    else (function walk(node, depth) {
+      const kv = node.lookup(N("Names")); if (kv instanceof PDFArray) for (let i = 1; i < kv.size(); i += 2) specs.push(kv.get(i));
+      const kids = node.lookup(N("Kids")); if (kids instanceof PDFArray && depth < 32) for (let i = 0; i < kids.size(); i++) { const k = kids.lookup(i); if (k instanceof PDFDict) walk(k, depth + 1); }
+    })(tree, 0);
+  }
+  for (const page of doc.getPages()) {
+    const annots = page.node.lookup(N("Annots"));
+    if (!(annots instanceof PDFArray)) continue;
+    const keep = [];
+    for (let i = 0; i < annots.size(); i++) {
+      const a = annots.lookup(i);
+      if (!(a instanceof PDFDict)) { keep.push(annots.get(i)); continue; }
+      const sub = a.lookup(N("Subtype"))?.asString?.() ?? "";
+      if (sub === "/FileAttachment") { if (level < 3) { changed = true; continue; } const fs = a.get(N("FS")); if (fs) specs.push(fs); }
+      const fl = a.lookup(N("F"))?.asNumber?.() ?? 0;
+      /* Print on; hidden annotations (Invisible, Hidden, NoView) are left for Ghostscript to drop */
+      if (sub !== "/Popup" && !(fl & 4) && !(fl & 35)) { a.set(N("F"), PDFNumber.of(fl | 4)); changed = true; }
+      keep.push(annots.get(i));
+    }
+    if (keep.length !== annots.size()) page.node.set(N("Annots"), ctx.obj(keep));
+  }
+  const af = [];
+  for (const ref of specs) {
+    const fs = ctx.lookup(ref); if (!(fs instanceof PDFDict)) continue;
+    const ef = fs.lookup(N("EF")), st = ef instanceof PDFDict ? ef.lookup(N("F")) : null;
+    if (!st?.dict) continue;
+    if (!fs.has(N("AFRelationship"))) fs.set(N("AFRelationship"), N("Unspecified"));
+    const fn = fs.get(N("UF")) ?? fs.get(N("F")) ?? PDFString.of("attachment");
+    if (!fs.has(N("F"))) fs.set(N("F"), fn); if (!fs.has(N("UF"))) fs.set(N("UF"), fn);
+    if (!st.dict.has(N("Subtype"))) st.dict.set(N("Subtype"), N("application/octet-stream"));
+    let pm = st.dict.lookup(N("Params")); if (!(pm instanceof PDFDict)) st.dict.set(N("Params"), pm = ctx.obj({}));
+    if (!pm.has(N("ModDate"))) pm.set(N("ModDate"), PDFString.fromDate(new Date()));
+    af.push(ref); changed = true;
+  }
+  if (af.length && !doc.catalog.has(N("AF"))) doc.catalog.set(N("AF"), ctx.obj(af));
+  return changed ? await doc.save({ useObjectStreams: false, updateFieldAppearances: false }) : bytes;
+}
 tool({ id: "pdf-to-pdfa", name: "PDF to PDF/A", cat: "conv", icon: "check", keys: "pdfa pdf/a archive archival iso 19005 long-term",
   desc: "Make an archival PDF/A copy, with every font embedded and colours fixed, for courts, libraries and records offices.",
-  note: "Made by Ghostscript running inside this page. Fonts that were left out of the file are replaced by similar ones, and parts PDF/A does not allow, such as JavaScript, are left out. Check the copy before you delete the original. If an office asks for a version, PDF/A-2b is the usual choice.",
+  note: "Made by Ghostscript running inside this page. Fonts that were left out of the file are replaced by similar ones, and parts PDF/A does not allow, such as JavaScript, are left out. Attached files are kept only in PDF/A-3. Check the copy before you delete the original. If an office asks for a version, PDF/A-2b is the usual choice.",
   accept: ["pdf"], multi: true, verb: "Convert to PDF/A",
   options: [{ id: "level", label: "Version", type: "select", default: "2", choices: [["2", "PDF/A-2b (recommended)"], ["1", "PDF/A-1b (oldest, widest support)"], ["3", "PDF/A-3b"]] }],
   async run({ files, opts: o, progress }) {
@@ -2497,15 +2544,18 @@ tool({ id: "pdf-to-pdfa", name: "PDF to PDF/A", cat: "conv", icon: "check", keys
     for (const f of files) {
       try { await PDFDocument.load(f.bytes, { updateMetadata: false }); } catch (e) { if (/encrypt/i.test(String(e?.message))) throw pdfError(e); }
       progress(files.length > 1 ? `Converting ${f.name}…` : "Starting the converter…");
-      const r = await ghostscript([`-dPDFA=${o.level}`, "-dPDFACompatibilityPolicy=1", "-sColorConversionStrategy=RGB", "-sDEVICE=pdfwrite", "-dNOPAUSE", "-dBATCH", "-dSAFER", "-sOutputFile=/out.pdf", "/pdfa.ps", "/in.pdf"],
-        { "/in.pdf": f.bytes.slice(), "/pdfa.ps": new TextEncoder().encode(PDFA_DEF) }, n => progress(`Converting ${files.length > 1 ? f.name + ", " : ""}page ${n}…`));
+      const r = await ghostscript([`-dPDFA=${o.level}`, "-dPDFACompatibilityPolicy=1", "-sColorConversionStrategy=RGB", "-dAutoRotatePages=/None", "-sDEVICE=pdfwrite", "-dNOPAUSE", "-dBATCH", "-dSAFER", "-sOutputFile=/out.pdf", "/pdfa.ps", "/in.pdf"],
+        { "/in.pdf": await pdfaPrep(f.bytes.slice(), +o.level), "/pdfa.ps": new TextEncoder().encode(PDFA_DEF) }, n => progress(`Converting ${files.length > 1 ? f.name + ", " : ""}page ${n}…`));
       if (r.rc !== 0 || !r.out?.length) {
         console.warn(r.log.join("\n"));
         throw new Error(/password/i.test(r.log.join(" ")) ? `${f.name} is password-protected. Run it through Unlock PDF first.` : `${f.name} could not be converted to PDF/A. It may be damaged; try Repair PDF first.`);
       }
-      out.push(one(f, "-pdfa", r.out));
+      /* Ghostscript skips parts it cannot read and still succeeds, so say so rather than hand over a copy that looks complete */
+      const damaged = r.log.some(l => /This file had errors that were repaired or ignored/.test(l));
+      out.push(one(f, "-pdfa", r.out, "pdf", damaged ? "parts of the original were damaged and may be missing" : undefined));
     }
-    return out;
+    const bad = out.filter(x => x.note).length;
+    return { files: out, warn: bad > 0, note: bad ? `Converted, but ${bad === 1 && files.length === 1 ? "the file" : bad + " of the files"} had damaged parts that could not be read. Compare the copy with the original before relying on it.` : undefined };
   } });
 
 /* ===== compare.js ===== */
