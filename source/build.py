@@ -20,7 +20,7 @@ site = json.loads((here / "site.json").read_text(encoding="utf-8"))
 for key in ("kofi", "source"):
     assert site[key] == "" or site[key].startswith("https://"), f"site.json: {key} must be empty or an https:// link"
 
-PARTS = ["core.js", "toolview.js", "convert.js", "crypto.js", "tools.js", "tools2.js", "tools3.js", "compare.js", "ocr.js", "editor.js", "organize.js", "boot.js"]
+PARTS = ["core.js", "toolview.js", "convert.js", "crypto.js", "tools.js", "tools2.js", "tools3.js", "pdfa.js", "compare.js", "ocr.js", "editor.js", "organize.js", "boot.js"]
 APP = "\n".join(f"/* ===== {p} ===== */\n" + (src / p).read_text(encoding="utf-8") for p in PARTS)
 APP = re.sub(r"/\*SITE\*/.*?/\*ENDSITE\*/", lambda m: json.dumps(site), APP, flags=re.S)
 HEAD = (src / "head.html").read_text(encoding="utf-8")
@@ -33,6 +33,7 @@ LIBS = {
     "pptxgen.bundle.js": "lib:./vendor/pptxgen.bundle.js",
     "wasm/jbig2.wasm": "lib:wasm/jbig2.wasm", "wasm/openjpeg.wasm": "lib:wasm/openjpeg.wasm", "wasm/qcms_bg.wasm": "lib:wasm/qcms_bg.wasm",
     "img/imgdec.min.js": "lib:./vendor/img/imgdec.min.js", "img/libheif.js": "lib:./vendor/img/libheif.js", "img/libheif.wasm": "lib:img/libheif.wasm",
+    "gs/gs.js": "lib:gs/gs.js", "gs/gs.wasm": "lib:gs/gs.wasm",
 }
 OCR_LIBS = {
     "ocr/tesseract.min.js": "lib:./vendor/ocr/tesseract.min.js", "ocr/worker.min.js": "lib:./vendor/ocr/worker.min.js",
@@ -58,7 +59,8 @@ def embed(libs):
         if f.endswith(".gz"):   # already compressed: packing it again would only grow it
             tags.append(f'<script type="application/octet-stream" id="{i}">{base64.b64encode(data).decode()}</script>')
         else:   # mtime=0 keeps the output identical on every machine
-            tags.append(f'<script type="application/octet-stream" id="{i}" data-gz>{base64.b64encode(gzip.compress(data, 9, mtime=0)).decode()}</script>')
+            lazy = " data-lazy" if f.startswith("gs/") else ""   # large and rarely used: unpacked only when first needed
+            tags.append(f'<script type="application/octet-stream" id="{i}" data-gz{lazy}>{base64.b64encode(gzip.compress(data, 9, mtime=0)).decode()}</script>')
     return "\n".join(tags)
 
 PROLOGUE = '''if (window.top !== window.self) { document.body.textContent = "Screenside does not run inside another site's frame. Open it directly."; throw new Error("framed"); }
@@ -68,14 +70,15 @@ const b64bytes = s => { const bin = atob(s), u = new Uint8Array(bin.length); for
 const embeddedBytes = id => libRaw.get(id) ?? (el => { if (!el) return null; const u = b64bytes(el.textContent); libRaw.set(id, u); el.textContent = ""; return u; })(document.getElementById("lib:" + id));
 const embeddedLib = id => { const u = embeddedBytes(id.replace(/^lib:/, "")); return u && URL.createObjectURL(new Blob([u], { type: "text/javascript" })); };
 const addLib = id => new Promise((res, rej) => { const el = document.createElement("script"); el.src = embeddedLib(id); el.onload = res; el.onerror = rej; document.head.append(el); });
+const unpack = async el => {
+  const stream = new Blob([b64bytes(el.textContent)]).stream().pipeThrough(new DecompressionStream("gzip"));
+  const u = new Uint8Array(await new Response(stream).arrayBuffer()); libRaw.set(el.id.slice(4), u); el.textContent = ""; return u;
+};
+const lazyBytes = async id => libRaw.get(id) ?? (el => el && unpack(el))(document.getElementById("lib:" + id));
 const packed = [...document.querySelectorAll("script[data-gz]")];
 if (packed.length) {
   if (typeof DecompressionStream !== "function") { document.body.textContent = "This browser is too old to run this page. Update it and try again."; throw new Error("no DecompressionStream"); }
-  await Promise.all(packed.map(async el => {
-    const stream = new Blob([b64bytes(el.textContent)]).stream().pipeThrough(new DecompressionStream("gzip"));
-    libRaw.set(el.id.slice(4), new Uint8Array(await new Response(stream).arrayBuffer()));
-    el.textContent = "";
-  }));
+  await Promise.all(packed.filter(el => !el.hasAttribute("data-lazy")).map(unpack));
 }
 await addLib("pdflib"); await addLib("jszip");
 const pdfjsLib = await import(embeddedLib("pdfjs"));
@@ -101,7 +104,7 @@ def build(name, with_ocr):
     # every embedded block must decode back to the vendor file it was built from
     text = data.decode("utf-8")
     for f, i in libs.items():
-        m = re.search(r'<script type="application/octet-stream" id="' + re.escape(i) + r'"( data-gz)?>([^<]*)</script>', text)
+        m = re.search(r'<script type="application/octet-stream" id="' + re.escape(i) + r'"( data-gz)?(?: data-lazy)?>([^<]*)</script>', text)
         assert m, f"{name}: embedded block {i} is missing"
         raw = base64.b64decode(m.group(2))
         assert (gzip.decompress(raw) if m.group(1) else raw) == lib_bytes(f), f"{name}: embedded block {i} does not round-trip"

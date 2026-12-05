@@ -12,6 +12,7 @@ Screenside bundles the libraries below inside `index.html`. All are unmodified e
 | [ag-psd](https://github.com/Agamnentzar/ag-psd), Agamnentzar | 34.2.4 | Reading Photoshop (PSD) files | MIT | `licenses/ag-psd-LICENSE.txt` |
 | [pako](https://github.com/nodeca/pako), Vitaly Puzrin and Andrei Tuputcyn | 2.1.0 | Inflating compressed data inside TIFF and PSD files | MIT and Zlib | `licenses/pako-LICENSE.txt` |
 | [libheif](https://github.com/strukturag/libheif), struktur AG, built for browsers by [libheif-js](https://github.com/catdad-experiments/libheif-js) | libheif-js 1.23.5 (`libheif-wasm/libheif.js` and `libheif.wasm`) | Reading HEIC and HEIF photos | LGPL-3.0 | `licenses/libheif-LICENSE.txt` |
+| [Ghostscript](https://www.ghostscript.com/) (GhostPDL), Artifex Software, built for browsers by [ghostpdl-wasm](https://github.com/okathira/ghostpdl-wasm) | Ghostscript 10.06.0 (`@okathira/ghostpdl-wasm` 1.1.0, `dist/gs.js` and `dist/gs.wasm`) | Making PDF/A copies; its built-in sRGB colour profile is the one written into them | AGPL-3.0 | `licenses/ghostscript-LICENSE.txt` |
 
 PDF.js ships three image and colour decoders, which are bundled as well:
 
