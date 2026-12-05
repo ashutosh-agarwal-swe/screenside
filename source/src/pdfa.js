@@ -37,7 +37,7 @@ async function ghostscript(args, files, onPage) {
 /* what Ghostscript leaves non-conforming or drops: annotations not marked for printing (it removes them, links included),
    attachments in PDF/A-1 and -2 (forbidden there) and attachments in PDF/A-3 without the date and relationship it requires */
 async function pdfaPrep(bytes, level) {
-  let doc; try { doc = await PDFDocument.load(bytes, { updateMetadata: false }); } catch { return bytes; }
+  let doc; try { doc = repairStreams(await PDFDocument.load(bytes, { updateMetadata: false })); } catch { return bytes; }
   const N = PDFName.of, ctx = doc.context, specs = [];
   let changed = false;
   const names = doc.catalog.lookup(N("Names"));
