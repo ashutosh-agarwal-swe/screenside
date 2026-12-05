@@ -50,7 +50,10 @@ tool({ id: "pdf-to-pdfa", name: "PDF to PDF/A", cat: "conv", icon: "check", keys
         console.warn(r.log.join("\n"));
         throw new Error(/password/i.test(r.log.join(" ")) ? `${f.name} is password-protected. Run it through Unlock PDF first.` : `${f.name} could not be converted to PDF/A. It may be damaged; try Repair PDF first.`);
       }
-      out.push(one(f, "-pdfa", r.out));
+      /* Ghostscript skips parts it cannot read and still succeeds, so say so rather than hand over a copy that looks complete */
+      const damaged = r.log.some(l => /This file had errors that were repaired or ignored/.test(l));
+      out.push(one(f, "-pdfa", r.out, "pdf", damaged ? "parts of the original were damaged and may be missing" : undefined));
     }
-    return out;
+    const bad = out.filter(x => x.note).length;
+    return { files: out, warn: bad > 0, note: bad ? `Converted, but ${bad === 1 && files.length === 1 ? "the file" : bad + " of the files"} had damaged parts that could not be read. Compare the copy with the original before relying on it.` : undefined };
   } });
