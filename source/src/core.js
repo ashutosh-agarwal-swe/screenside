@@ -200,7 +200,8 @@ async function drawTextSmart(page, doc, font, text, { x, y, size, color = "#0000
 /* TIFF, HEIC and PSD are read by bundled decoders, since most browsers cannot open them; every picture in the file becomes a canvas */
 const MAX_PIXELS = 1e8;
 let heifLib = null;
-async function decodeBundled(file) {
+/* the pages of a HEIC, TIFF or PSD, one canvas at a time, so a long TIFF never holds every page in memory */
+async function* bundledPages(file) {
   const ext = extOf(file.name), buf = new Uint8Array(await file.arrayBuffer());
   const canvasOf = (w, h, rgba) => {
     if (!(w > 0 && h > 0)) throw new Error(`${file.name} has a picture with no size.`);
@@ -209,18 +210,22 @@ async function decodeBundled(file) {
     cv.getContext("2d").putImageData(new ImageData(rgba instanceof Uint8ClampedArray ? rgba : new Uint8ClampedArray(rgba.buffer, rgba.byteOffset, rgba.byteLength), w, h), 0, 0);
     return cv;
   };
+  const unsupported = what => new Error(`${file.name} ${what}, which this page cannot read. Save it again as an ordinary ${ext.toUpperCase()} or as PNG.`);
   try {
     if (ext === "heic" || ext === "heif") {
       await loadScript("./vendor/img/libheif.js");
       heifLib ||= libheif({ wasmBinary: embeddedBytes("img/libheif.wasm") });
-      const dec = new heifLib.HeifDecoder(), imgs = dec.decode(buf);
-      if (!imgs?.length) throw new Error("no picture");
+      const dec = new heifLib.HeifDecoder(); let imgs = [], data, w, h;
       try {
-        const im = imgs[0], w = im.get_width(), h = im.get_height();
+        imgs = dec.decode(buf) || [];
+        const im = imgs.find(x => x.is_primary()) || imgs[0];
+        if (!im) throw new Error("no picture");
+        w = im.get_width(); h = im.get_height();
         if (w * h > MAX_PIXELS) throw new Error(`${file.name} is ${w} × ${h} pixels, which is too large to convert here.`);
-        const data = await new Promise((res, rej) => im.display({ data: new Uint8ClampedArray(w * h * 4), width: w, height: h }, d => d ? res(d.data) : rej(new Error("no picture"))));
-        return [canvasOf(w, h, data)];
-      } finally { for (const im of imgs) im.free?.(); }
+        data = await new Promise((res, rej) => im.display({ data: new Uint8ClampedArray(w * h * 4), width: w, height: h }, d => d ? res(d.data) : rej(new Error("no picture"))));
+      } finally { for (const im of imgs) im.free?.(); if (dec.decoder) { heifLib.heif_context_free(dec.decoder); dec.decoder = null; } }
+      yield canvasOf(w, h, data);
+      return;
     }
     await loadScript("./vendor/img/imgdec.min.js");
     const { UTIF, readPsd } = self.imgDecoders;
@@ -228,36 +233,42 @@ async function decodeBundled(file) {
       const psd = readPsd(buf, { skipLayerImageData: true, skipThumbnail: true, useImageData: true });
       if (!psd.imageData) throw new Error(`${file.name} has no flattened picture inside. Save it again in Photoshop with "Maximize compatibility" turned on.`);
       const d = psd.imageData.data, rgba = d instanceof Uint8ClampedArray || d instanceof Uint8Array ? d : Uint8ClampedArray.from(d, v => d instanceof Float32Array ? v * 255 : v >> 8);
-      return [canvasOf(psd.width, psd.height, rgba)];
+      yield canvasOf(psd.width, psd.height, rgba);
+      return;
     }
     /* a TIFF can hold several pages; reduced-size copies of a page (NewSubfileType bit 0) are skipped */
     const pages = UTIF.decode(buf.buffer).filter(f => f.t256 && f.t257 && !((f.t254?.[0] ?? 0) & 1));
     if (!pages.length) throw new Error("no picture");
-    const out = [];
     for (const f of pages) {
       if (f.t256[0] * f.t257[0] > MAX_PIXELS) throw new Error(`${file.name} is ${f.t256[0]} × ${f.t257[0]} pixels, which is too large to convert here.`);
+      /* UTIF.js leaves pages it cannot unpack blank instead of failing, so those are refused here */
+      if (![1, 3, 4, 5, 6, 7, 8, 32773, 32809].includes(f.t259?.[0] ?? 1)) throw unsupported("uses a kind of TIFF compression");
+      if ((f.t284?.[0] ?? 1) === 2 && (f.t277?.[0] ?? 1) > 1) throw unsupported("stores each colour as a separate plane");
       UTIF.decodeImage(buf.buffer, f);
-      /* UTIF.js turns CMYK into RGB 8 bits at a time; keep the high byte of each 16-bit sample first */
-      if (f.t262?.[0] === 5 && f.t258?.[0] === 16) { const n = f.data.length >> 1, d8 = new Uint8Array(n), hi = buf[0] === 0x49 ? 1 : 0; for (let i = 0; i < n; i++) d8[i] = f.data[2 * i + hi]; f.data = d8; f.t258 = f.t258.map(() => 8); }
-      out.push(canvasOf(f.width, f.height, UTIF.toRGBA8(f))); f.data = null;
+      if (![0, 1, 2, 3, 5].includes(f.t262?.[0] ?? 1)) throw unsupported("uses a colour model such as CIELAB");
+      /* UTIF.js has turned 16-bit samples little-endian, but makes RGB from CMYK 8 bits at a time: keep each sample's high byte */
+      if (f.t262?.[0] === 5 && f.t258?.[0] === 16) { const n = f.data.length >> 1, d8 = new Uint8Array(n); for (let i = 0; i < n; i++) d8[i] = f.data[2 * i + 1]; f.data = d8; f.t258 = f.t258.map(() => 8); }
+      const rgba = UTIF.toRGBA8(f); f.data = null;
+      yield canvasOf(f.width, f.height, rgba);
     }
-    return out;
   } catch (e) {
-    if (/too large|flattened|no size/.test(e.message)) throw e;
+    if (/too large|flattened|no size|cannot read/.test(e.message)) throw e;
     throw new Error(`${file.name} could not be read. It may be damaged or use a kind of ${ext.toUpperCase()} this page does not support.`);
   }
 }
-/* a picture the user chose, ready to draw: the first page of a TIFF */
-async function pictureOf(file, name = file.name) {
-  if (BUNDLED_IMG_EXT.test(extOf(name))) return (await decodeBundled(new File([file], name)))[0];
-  try { return await createImageBitmap(file); } catch { throw new Error(`${name} is not a picture this browser can read.`); }
+/* every picture in a file the user chose, ready to draw: one per TIFF page */
+async function* picturesOf(file, name = file.name) {
+  if (BUNDLED_IMG_EXT.test(extOf(name))) { yield* bundledPages(new File([file], name)); return; }
+  let bmp; try { bmp = await createImageBitmap(file); } catch { throw new Error(`${name} is not a picture this browser can read.`); }
+  yield bmp;
 }
+async function pictureOf(file, name = file.name) { for await (const p of picturesOf(file, name)) return p; }
 async function imageToPdf(file, { page = "fit", margin = 0 } = {}) {
   const doc = await PDFDocument.create(), imgs = [];
   const n = file.name.toLowerCase(), ext = extOf(n);
   if (BUNDLED_IMG_EXT.test(ext)) {
     /* photos keep their size as JPEG; scans, drawings and artwork stay lossless */
-    for (const cv of await decodeBundled(file)) { imgs.push(ext.startsWith("hei") ? await doc.embedJpg(await canvasBytes(cv, "image/jpeg", 0.92)) : await doc.embedPng(await canvasBytes(cv))); cv.width = cv.height = 0; }
+    for await (const cv of bundledPages(file)) { imgs.push(ext.startsWith("hei") ? await doc.embedJpg(await canvasBytes(cv, "image/jpeg", 0.92)) : await doc.embedPng(await canvasBytes(cv))); cv.width = cv.height = 0; }
   } else {
     let img; const buf = await file.arrayBuffer();
     try {

@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Screenside PDF Tools</title>
 <meta name="referrer" content="no-referrer">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-BhxgxBj1W3F8ZR8gRIT/8bmv1+97HK/vT4W/3yzptQ4=' 'wasm-unsafe-eval' blob:; worker-src blob:; child-src blob:; style-src 'unsafe-inline'; img-src blob: data:; connect-src 'none'; font-src 'none'; media-src 'none'; object-src 'none'; frame-src 'none'; manifest-src 'none'; form-action 'none'; base-uri 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-DcCUnZUrwWfhFBrvR3xQPHYemdw9aAj5In3TKTTznoE=' 'wasm-unsafe-eval' blob:; worker-src blob:; child-src blob:; style-src 'unsafe-inline'; img-src blob: data:; connect-src 'none'; font-src 'none'; media-src 'none'; object-src 'none'; frame-src 'none'; manifest-src 'none'; form-action 'none'; base-uri 'none'">
 <style>
 /* Layout idea: a light table. One fixed header, then a single view at a time: tool shelf, tool bench, page desk or page editor. */
 :root {
@@ -610,7 +610,8 @@ async function drawTextSmart(page, doc, font, text, { x, y, size, color = "#0000
 /* TIFF, HEIC and PSD are read by bundled decoders, since most browsers cannot open them; every picture in the file becomes a canvas */
 const MAX_PIXELS = 1e8;
 let heifLib = null;
-async function decodeBundled(file) {
+/* the pages of a HEIC, TIFF or PSD, one canvas at a time, so a long TIFF never holds every page in memory */
+async function* bundledPages(file) {
   const ext = extOf(file.name), buf = new Uint8Array(await file.arrayBuffer());
   const canvasOf = (w, h, rgba) => {
     if (!(w > 0 && h > 0)) throw new Error(`${file.name} has a picture with no size.`);
@@ -619,18 +620,22 @@ async function decodeBundled(file) {
     cv.getContext("2d").putImageData(new ImageData(rgba instanceof Uint8ClampedArray ? rgba : new Uint8ClampedArray(rgba.buffer, rgba.byteOffset, rgba.byteLength), w, h), 0, 0);
     return cv;
   };
+  const unsupported = what => new Error(`${file.name} ${what}, which this page cannot read. Save it again as an ordinary ${ext.toUpperCase()} or as PNG.`);
   try {
     if (ext === "heic" || ext === "heif") {
       await loadScript("./vendor/img/libheif.js");
       heifLib ||= libheif({ wasmBinary: embeddedBytes("img/libheif.wasm") });
-      const dec = new heifLib.HeifDecoder(), imgs = dec.decode(buf);
-      if (!imgs?.length) throw new Error("no picture");
+      const dec = new heifLib.HeifDecoder(); let imgs = [], data, w, h;
       try {
-        const im = imgs[0], w = im.get_width(), h = im.get_height();
+        imgs = dec.decode(buf) || [];
+        const im = imgs.find(x => x.is_primary()) || imgs[0];
+        if (!im) throw new Error("no picture");
+        w = im.get_width(); h = im.get_height();
         if (w * h > MAX_PIXELS) throw new Error(`${file.name} is ${w} × ${h} pixels, which is too large to convert here.`);
-        const data = await new Promise((res, rej) => im.display({ data: new Uint8ClampedArray(w * h * 4), width: w, height: h }, d => d ? res(d.data) : rej(new Error("no picture"))));
-        return [canvasOf(w, h, data)];
-      } finally { for (const im of imgs) im.free?.(); }
+        data = await new Promise((res, rej) => im.display({ data: new Uint8ClampedArray(w * h * 4), width: w, height: h }, d => d ? res(d.data) : rej(new Error("no picture"))));
+      } finally { for (const im of imgs) im.free?.(); if (dec.decoder) { heifLib.heif_context_free(dec.decoder); dec.decoder = null; } }
+      yield canvasOf(w, h, data);
+      return;
     }
     await loadScript("./vendor/img/imgdec.min.js");
     const { UTIF, readPsd } = self.imgDecoders;
@@ -638,36 +643,42 @@ async function decodeBundled(file) {
       const psd = readPsd(buf, { skipLayerImageData: true, skipThumbnail: true, useImageData: true });
       if (!psd.imageData) throw new Error(`${file.name} has no flattened picture inside. Save it again in Photoshop with "Maximize compatibility" turned on.`);
       const d = psd.imageData.data, rgba = d instanceof Uint8ClampedArray || d instanceof Uint8Array ? d : Uint8ClampedArray.from(d, v => d instanceof Float32Array ? v * 255 : v >> 8);
-      return [canvasOf(psd.width, psd.height, rgba)];
+      yield canvasOf(psd.width, psd.height, rgba);
+      return;
     }
     /* a TIFF can hold several pages; reduced-size copies of a page (NewSubfileType bit 0) are skipped */
     const pages = UTIF.decode(buf.buffer).filter(f => f.t256 && f.t257 && !((f.t254?.[0] ?? 0) & 1));
     if (!pages.length) throw new Error("no picture");
-    const out = [];
     for (const f of pages) {
       if (f.t256[0] * f.t257[0] > MAX_PIXELS) throw new Error(`${file.name} is ${f.t256[0]} × ${f.t257[0]} pixels, which is too large to convert here.`);
+      /* UTIF.js leaves pages it cannot unpack blank instead of failing, so those are refused here */
+      if (![1, 3, 4, 5, 6, 7, 8, 32773, 32809].includes(f.t259?.[0] ?? 1)) throw unsupported("uses a kind of TIFF compression");
+      if ((f.t284?.[0] ?? 1) === 2 && (f.t277?.[0] ?? 1) > 1) throw unsupported("stores each colour as a separate plane");
       UTIF.decodeImage(buf.buffer, f);
-      /* UTIF.js turns CMYK into RGB 8 bits at a time; keep the high byte of each 16-bit sample first */
-      if (f.t262?.[0] === 5 && f.t258?.[0] === 16) { const n = f.data.length >> 1, d8 = new Uint8Array(n), hi = buf[0] === 0x49 ? 1 : 0; for (let i = 0; i < n; i++) d8[i] = f.data[2 * i + hi]; f.data = d8; f.t258 = f.t258.map(() => 8); }
-      out.push(canvasOf(f.width, f.height, UTIF.toRGBA8(f))); f.data = null;
+      if (![0, 1, 2, 3, 5].includes(f.t262?.[0] ?? 1)) throw unsupported("uses a colour model such as CIELAB");
+      /* UTIF.js has turned 16-bit samples little-endian, but makes RGB from CMYK 8 bits at a time: keep each sample's high byte */
+      if (f.t262?.[0] === 5 && f.t258?.[0] === 16) { const n = f.data.length >> 1, d8 = new Uint8Array(n); for (let i = 0; i < n; i++) d8[i] = f.data[2 * i + 1]; f.data = d8; f.t258 = f.t258.map(() => 8); }
+      const rgba = UTIF.toRGBA8(f); f.data = null;
+      yield canvasOf(f.width, f.height, rgba);
     }
-    return out;
   } catch (e) {
-    if (/too large|flattened|no size/.test(e.message)) throw e;
+    if (/too large|flattened|no size|cannot read/.test(e.message)) throw e;
     throw new Error(`${file.name} could not be read. It may be damaged or use a kind of ${ext.toUpperCase()} this page does not support.`);
   }
 }
-/* a picture the user chose, ready to draw: the first page of a TIFF */
-async function pictureOf(file, name = file.name) {
-  if (BUNDLED_IMG_EXT.test(extOf(name))) return (await decodeBundled(new File([file], name)))[0];
-  try { return await createImageBitmap(file); } catch { throw new Error(`${name} is not a picture this browser can read.`); }
+/* every picture in a file the user chose, ready to draw: one per TIFF page */
+async function* picturesOf(file, name = file.name) {
+  if (BUNDLED_IMG_EXT.test(extOf(name))) { yield* bundledPages(new File([file], name)); return; }
+  let bmp; try { bmp = await createImageBitmap(file); } catch { throw new Error(`${name} is not a picture this browser can read.`); }
+  yield bmp;
 }
+async function pictureOf(file, name = file.name) { for await (const p of picturesOf(file, name)) return p; }
 async function imageToPdf(file, { page = "fit", margin = 0 } = {}) {
   const doc = await PDFDocument.create(), imgs = [];
   const n = file.name.toLowerCase(), ext = extOf(n);
   if (BUNDLED_IMG_EXT.test(ext)) {
     /* photos keep their size as JPEG; scans, drawings and artwork stay lossless */
-    for (const cv of await decodeBundled(file)) { imgs.push(ext.startsWith("hei") ? await doc.embedJpg(await canvasBytes(cv, "image/jpeg", 0.92)) : await doc.embedPng(await canvasBytes(cv))); cv.width = cv.height = 0; }
+    for await (const cv of bundledPages(file)) { imgs.push(ext.startsWith("hei") ? await doc.embedJpg(await canvasBytes(cv, "image/jpeg", 0.92)) : await doc.embedPng(await canvasBytes(cv))); cv.width = cv.height = 0; }
   } else {
     let img; const buf = await file.arrayBuffer();
     try {
@@ -1780,8 +1791,7 @@ tool({ id: "jpg-to-pdf", name: "JPG to PDF", cat: "conv", icon: "image", desc: "
     for (const f of files) { progress(`Adding ${f.name}…`); const d = await PDFDocument.load(await imageToPdf(f.file, { page: o.page, margin: +o.margin })); for (const p of await out.copyPages(d, d.getPageIndices())) out.addPage(p); }
     return [{ name: files.length === 1 ? baseName(files[0].name) + ".pdf" : "images.pdf", data: await out.save() }];
   } });
-async function scanPage(file, look) {
-  const bmp = await pictureOf(file);
+async function scanPage(bmp, look) {
   const k = Math.min(1, 2200 / Math.max(bmp.width, bmp.height)), cv = document.createElement("canvas"); cv.width = Math.round(bmp.width * k); cv.height = Math.round(bmp.height * k);
   const c = cv.getContext("2d"); c.drawImage(bmp, 0, 0, cv.width, cv.height);
   if (look !== "color") {
@@ -1799,13 +1809,14 @@ tool({ id: "scan", name: "PDF Scanner", cat: "conv", icon: "scan", desc: "Photog
     { id: "page", label: "Page size", type: "select", default: "a4", choices: [["a4", "A4"], ["letter", "US Letter"], ["fit", "Same shape as the photo"]] }],
   async run({ files, opts: o, progress }) {
     const out = await PDFDocument.create();
-    for (const [i, f] of files.entries()) {
-      progress(`Cleaning page ${i + 1} of ${files.length}…`);
-      const s = await scanPage(f.file, o.look), img = await out.embedJpg(s.jpg); let W, H;
+    let n = 0;
+    for (const [i, f] of files.entries()) for await (const pic of picturesOf(f.file)) {
+      progress(`Cleaning page ${++n} (file ${i + 1} of ${files.length})…`);
+      const s = await scanPage(pic, o.look), img = await out.embedJpg(s.jpg); let W, H;
       if (o.page === "fit") { const k = 842 / Math.max(s.w, s.h); W = s.w * k; H = s.h * k; } else { [W, H] = o.page === "letter" ? [612, 792] : [595.28, 841.89]; if (s.w > s.h) [W, H] = [H, W]; }
       const k = Math.min(W / s.w, H / s.h); out.addPage([W, H]).drawImage(img, { x: (W - s.w * k) / 2, y: (H - s.h * k) / 2, width: s.w * k, height: s.h * k });
     }
-    return { files: [{ name: "scan.pdf", data: await out.save() }], note: `Scanned ${files.length} page${files.length === 1 ? "" : "s"}` };
+    return { files: [{ name: "scan.pdf", data: await out.save() }], note: `Scanned ${n} page${n === 1 ? "" : "s"}` };
   } });
 const TOPDF_NOTE = "Rebuilds text, headings, lists and tables on clean pages. Pictures, fonts, colours and exact layout are not carried over.";
 tool({ id: "to-pdf", name: "TXT, HTML, CSV, EPUB, ZIP to PDF", cat: "conv", icon: "file", desc: "Also takes RTF, ODT, ODS, ODP and the preview inside Apple Pages, Numbers and Keynote files. A ZIP becomes one PDF.", note: TOPDF_NOTE,
