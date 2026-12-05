@@ -96,29 +96,38 @@ async function pageWords(js, n) {
   });
   return { words: out, w: vp.width, h: vp.height };
 }
-/* the top or bottom two lines of a page when they repeat on most pages, such as running heads and page numbers, with digits ignored */
+/* The top or bottom two lines of a page that repeat on most pages of both files, such as running heads and page numbers.
+   A number that differs from page to page (a page number) is ignored; a number that stays the same must match in both files. */
 function runningLines(sides) {
-  const keys = new Set();
-  for (const S of sides) {
-    const seen = new Map();
+  const per = sides.map(S => {
+    const occ = new Map();
     for (const P of S.pages) {
       const lines = new Map(); for (const w of P.words) (lines.get(w.ln) || lines.set(w.ln, []).get(w.ln)).push(w);
-      const here = new Set();
-      const ls = [...lines.values()].sort((p, q) => Math.min(...p.map(w => w.y0)) - Math.min(...q.map(w => w.y0)));
-      for (const L of new Set([...ls.slice(0, 2), ...ls.slice(-2)])) here.add(L.map(w => w.t).join(" ").replace(/\d+/g, "#"));
-      for (const k of here) seen.set(k, (seen.get(k) || 0) + 1);
+      const ls = [...lines.values()].sort((p, q) => Math.min(...p.map(w => w.y0)) - Math.min(...q.map(w => w.y0))), here = new Map();
+      for (const L of new Set([...ls.slice(0, 2), ...ls.slice(-2)])) {
+        const t = L.map(w => w.t).join(" "), shape = t.replace(/\d+/g, "#");
+        (here.get(shape) || here.set(shape, []).get(shape)).push({ L, nums: t.match(/\d+/g) || [] });
+      }
+      for (const [shape, list] of here) (occ.get(shape) || occ.set(shape, []).get(shape)).push(list);
     }
-    for (const [k, c] of seen) if (c >= 2 && c >= S.pages.length / 2) keys.add(k);
-  }
-  return keys;
+    const keys = new Map();
+    for (const [shape, pages] of occ) {
+      if (pages.length < 2 || pages.length < S.pages.length / 2) continue;
+      const all = pages.flat(); let k = 0;
+      const key = shape.replace(/#/g, () => { const n = k++; return all.every(o => o.nums[n] === all[0].nums[n]) ? all[0].nums[n] : "#"; });
+      keys.set(key, all);
+    }
+    return keys;
+  });
+  for (const [key, all] of per[0]) if (per[1].has(key)) for (const o of [...all, ...per[1].get(key)]) for (const w of o.L) w.run = true;
 }
 /* the words of a whole file in reading order without its running lines, with words broken by a hyphen at a line end joined again */
-function docWords(pages, running) {
+function docWords(pages) {
   const out = [];
   for (const P of pages) {
     const lines = new Map(); for (const w of P.words) (lines.get(w.ln) || lines.set(w.ln, []).get(w.ln)).push(w);
     for (const L of lines.values()) {
-      if (running.has(L.map(w => w.t).join(" ").replace(/\d+/g, "#"))) continue;
+      if (L[0].run) continue;
       const last = out[out.length - 1], head = L[0];
       if (last?.end && /\p{L}-$/u.test(last.t) && /^\p{Ll}/u.test(head.t)) { last.t = last.t.slice(0, -1) + head.t; (last.more ||= []).push(head); L.shift(); }
       if (last) last.end = false;
@@ -210,7 +219,7 @@ tool({ id: "compare", name: "Compare PDFs", cat: "edit", icon: "cmp", keys: "dif
       for (let n = 1; n <= js.numPages; n++) { progress(`Reading ${s ? "the changed file" : "the original"}: page ${n} of ${js.numPages}…`); pages.push(await pageWords(js, n)); }
       side.push({ f, js, pages });
     }
-    const running = runningLines(side); for (const S of side) S.words = docWords(S.pages, running);
+    runningLines(side); for (const S of side) S.words = docWords(S.pages);
     const [SA, SB] = side; progress("Comparing the text…"); await sleep0();
     const hunks = diffWords(SA.words, SB.words), pairs = pagePairs(SA.words, SB.words, SA.pages.length, SB.pages.length);
     const marks = side.map(S => S.pages.map(() => ({ text: [], look: [] })));
