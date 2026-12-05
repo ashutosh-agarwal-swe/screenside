@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Screenside PDF Tools</title>
 <meta name="referrer" content="no-referrer">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-wJ9td676UOTkdqUpHs+ehi0Pw/EM+6omMUvbb+N88h0=' 'wasm-unsafe-eval' blob:; worker-src blob:; child-src blob:; style-src 'unsafe-inline'; img-src blob: data:; connect-src 'none'; font-src 'none'; media-src 'none'; object-src 'none'; frame-src 'none'; manifest-src 'none'; form-action 'none'; base-uri 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-MezsLPLigSNxihG6LcajOnpOhNOQCCwL7KyK1i3Lp8I=' 'wasm-unsafe-eval' blob:; worker-src blob:; child-src blob:; style-src 'unsafe-inline'; img-src blob: data:; connect-src 'none'; font-src 'none'; media-src 'none'; object-src 'none'; frame-src 'none'; manifest-src 'none'; form-action 'none'; base-uri 'none'">
 <style>
 /* Layout idea: a light table. One fixed header, then a single view at a time: tool shelf, tool bench, page desk or page editor. */
 :root {
@@ -2490,7 +2490,7 @@ async function ghostscript(args, files, onPage) {
 /* what Ghostscript leaves non-conforming or drops: annotations not marked for printing (it removes them, links included),
    attachments in PDF/A-1 and -2 (forbidden there) and attachments in PDF/A-3 without the date and relationship it requires */
 async function pdfaPrep(bytes, level) {
-  let doc; try { doc = await PDFDocument.load(bytes, { updateMetadata: false }); } catch { return bytes; }
+  let doc; try { doc = repairStreams(await PDFDocument.load(bytes, { updateMetadata: false })); } catch { return bytes; }
   const N = PDFName.of, ctx = doc.context, specs = [];
   let changed = false;
   const names = doc.catalog.lookup(N("Names"));
@@ -2512,8 +2512,8 @@ async function pdfaPrep(bytes, level) {
       const sub = a.lookup(N("Subtype"))?.asString?.() ?? "";
       if (sub === "/FileAttachment") { if (level < 3) { changed = true; continue; } const fs = a.get(N("FS")); if (fs) specs.push(fs); }
       const fl = a.lookup(N("F"))?.asNumber?.() ?? 0;
-      /* Print on; hidden annotations (Invisible, Hidden, NoView) are left for Ghostscript to drop */
-      if (sub !== "/Popup" && !(fl & 4) && !(fl & 35)) { a.set(N("F"), PDFNumber.of(fl | 4)); changed = true; }
+      /* Print on for links and for annotations that carry their own appearance; the rest (and hidden ones) are left for Ghostscript to drop */
+      if ((sub === "/Link" || a.has(N("AP"))) && !(fl & 4) && !(fl & 35)) { a.set(N("F"), PDFNumber.of(fl | 4)); changed = true; }
       keep.push(annots.get(i));
     }
     if (keep.length !== annots.size()) page.node.set(N("Annots"), ctx.obj(keep));
