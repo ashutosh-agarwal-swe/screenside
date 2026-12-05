@@ -428,7 +428,7 @@ const TOPDF_EXT = ["docx", "odt", "rtf", "txt", "md", "csv", "tsv", "html", "htm
 async function anyToPdf(name, bytes, o = {}, budget = { bytes: ZIP_MAX_BYTES, entries: ZIP_MAX_ENTRIES }) {
   const ext = extOf(name), file = () => new File([bytes], name);
   if (ext === "pdf") return bytes;
-  if (/^(png|jpe?g|webp|gif|bmp)$/.test(ext)) return await imageToPdf(file());
+  if (IMG_EXT.test(ext)) return await imageToPdf(file());
   if (/^(doc|xls|ppt)$/.test(ext)) throw new Error(`${name}: old binary Office files cannot be read here. Save it as .${ext}x first.`);
   if (/^(pages|numbers|key)$/.test(ext)) {
     let zip; try { zip = await JSZip.loadAsync(bytes); } catch { throw new Error(`${name} could not be opened. The file may be damaged.`); } guardZip(zip, name, budget);

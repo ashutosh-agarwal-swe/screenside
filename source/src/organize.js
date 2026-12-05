@@ -156,7 +156,7 @@ async function pump() {
 function kindOf(f) {
   const n = f.name.toLowerCase();
   if (f.type === "application/pdf" || n.endsWith(".pdf")) return "pdf";
-  if (f.type.startsWith("image/") || /\.(png|jpe?g|webp|gif|bmp)$/.test(n)) return "image";
+  if (f.type.startsWith("image/") || IMG_EXT.test(extOf(n))) return "image";
   if (/\.(docx?|xlsx?|pptx?|odt|ods|odp|rtf)$/.test(n)) return "office";
   return "other";
 }

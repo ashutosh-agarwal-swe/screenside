@@ -8,6 +8,10 @@ Screenside bundles the libraries below inside `index.html`. All are unmodified e
 | [pdf-lib](https://github.com/Hopding/pdf-lib), Andrew Dillon | 1.17.1 | Writing and changing PDFs | MIT | `licenses/pdf-lib-LICENSE.md` |
 | [JSZip](https://github.com/Stuk/jszip), Stuart Knightley and contributors | 3.10.1 | Reading and writing ZIP-based files | MIT (dual-licensed MIT or GPLv3; used here under MIT) | `licenses/jszip-LICENSE.md` |
 | [PptxGenJS](https://github.com/gitbrent/PptxGenJS), Brent Ely | 4.0.1 | Writing PowerPoint files | MIT | `licenses/pptxgenjs-LICENSE.txt` |
+| [UTIF.js](https://github.com/photopea/UTIF.js), Photopea | 3.1.0 | Reading TIFF pictures | MIT | `licenses/utif-LICENSE.txt` |
+| [ag-psd](https://github.com/Agamnentzar/ag-psd), Agamnentzar | 34.2.4 | Reading Photoshop (PSD) files | MIT | `licenses/ag-psd-LICENSE.txt` |
+| [pako](https://github.com/nodeca/pako), Vitaly Puzrin and Andrei Tuputcyn | 2.1.0 | Inflating compressed data inside TIFF and PSD files | MIT and Zlib | `licenses/pako-LICENSE.txt` |
+| [libheif](https://github.com/strukturag/libheif), struktur AG, built for browsers by [libheif-js](https://github.com/catdad-experiments/libheif-js) | libheif-js 1.23.5 (`libheif-wasm/libheif.js` and `libheif.wasm`) | Reading HEIC and HEIF photos | LGPL-3.0 | `licenses/libheif-LICENSE.txt` |
 | [Ghostscript](https://www.ghostscript.com/) (GhostPDL), Artifex Software, built for browsers by [ghostpdl-wasm](https://github.com/okathira/ghostpdl-wasm) | Ghostscript 10.06.0 (`@okathira/ghostpdl-wasm` 1.1.0, `dist/gs.js` and `dist/gs.wasm`) | Making PDF/A copies; its built-in sRGB colour profile is the one written into them | AGPL-3.0 | `licenses/ghostscript-LICENSE.txt` |
 
 PDF.js ships three image and colour decoders, which are bundled as well:
@@ -19,6 +23,18 @@ PDF.js ships three image and colour decoders, which are bundled as well:
 | qcms | Colour profiles | `licenses/pdfjs-wasm-LICENSE_QCMS.txt`, `licenses/pdfjs-wasm-LICENSE_PDFJS_QCMS.txt` |
 
 The PptxGenJS bundle contains its own copy of JSZip 3.10.1, under the same licence as above.
+
+UTIF.js, ag-psd and pako are joined into one minified file, `source/vendor/img/imgdec.min.js`, with esbuild 0.24.2 and no other changes. To make it again, install the versions above from npm and bundle this entry file with `esbuild entry.js --bundle --minify --format=iife --platform=browser --target=es2020 --legal-comments=none`:
+
+```js
+import pako from "pako";
+self.pako = pako;
+const UTIF = require("utif");
+import { readPsd } from "ag-psd";
+self.imgDecoders = { UTIF, readPsd };
+```
+
+libheif is kept as its own unchanged files (`source/vendor/img/libheif.js` and `libheif.wasm`) so it can be swapped for another build of the same version, as the LGPL allows.
 
 To get the original, unminified source of any library, install the listed version from npm or follow the link in the table.
 
