@@ -244,6 +244,8 @@ async function* bundledPages(file) {
       /* UTIF.js leaves pages it cannot unpack blank instead of failing, so those are refused here */
       if (![1, 3, 4, 5, 6, 7, 8, 32773, 32809].includes(f.t259?.[0] ?? 1)) throw unsupported("uses a kind of TIFF compression");
       if ((f.t284?.[0] ?? 1) === 2 && (f.t277?.[0] ?? 1) > 1) throw unsupported("stores each colour as a separate plane");
+      /* UTIF.js swaps 16-bit samples to little-endian by whole rows, which garbles big-endian tiles */
+      if (f.t322 && (f.t258?.[0] ?? 1) === 16 && buf[0] === 0x4d) throw unsupported("stores 16-bit tiles in big-endian order");
       UTIF.decodeImage(buf.buffer, f);
       if (![0, 1, 2, 3, 5].includes(f.t262?.[0] ?? 1)) throw unsupported("uses a colour model such as CIELAB");
       /* UTIF.js has turned 16-bit samples little-endian, but makes RGB from CMYK 8 bits at a time: keep each sample's high byte */
