@@ -90,7 +90,7 @@ function drawBench() {
       t.multi && TV.files.length > 1 && [h("button", { class: "x", title: "Move up", "aria-label": "Move up", disabled: i === 0, html: ic("up"), onclick: () => { TV.files.splice(i - 1, 0, TV.files.splice(i, 1)[0]); TV.out = null; drawBench(); } }),
         h("button", { class: "x", title: "Move down", "aria-label": "Move down", disabled: i === TV.files.length - 1, html: ic("dn"), onclick: () => { TV.files.splice(i + 1, 0, TV.files.splice(i, 1)[0]); TV.out = null; drawBench(); } })],
       h("button", { class: "x", title: "Remove", "aria-label": "Remove " + e.name, html: ic("x"), onclick: () => { TV.files.splice(i, 1); TV.out = null; TV.dyn = null; drawBench(); } })));
-    kids.push(h("div", { class: "panel" }, h("h3", {}, t.multi ? "Files, in output order" : "File"), rows,
+    kids.push(h("div", { class: "panel" }, h("h3", {}, t.listTitle || (t.multi ? "Files, in output order" : "File")), rows,
       h("div", { class: "runrow" }, t.camera && h("button", { class: "btn", html: ic("scan") + "Take another photo", onclick: () => pickFiles(true) }), h("button", { class: "btn", html: ic("plus") + (t.multi ? "Add more" : "Choose another file"), onclick: () => pickFiles() }))));
     const blocked = TV.files.some(e => e.err) || TV.loading;
     if (t.panel && !blocked) kids.push(t.panel(TV));

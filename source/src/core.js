@@ -44,7 +44,7 @@ const ICON = {
   eye: "M2.500 12S6 5.500 12 5.500 21.500 12 21.500 12 18 18.500 12 18.500 2.500 12 2.500 12zM12 9.500a2.500 2.500 0 1 0 0 5 2.500 2.500 0 0 0 0-5z",
   image: "M4 5h16v14H4zM4 16l5-5 4 4 3-3 4 4", table: "M4 5h16v14H4zM4 10h16M4 15h16M10 5v14", slides: "M3 5h18v12H3zM12 17v4M8 21h8",
   form: "M5 4h14v16H5zM8 9h8M8 13h8M8 17h4", layers: "M12 4 3 9l9 5 9-5zM3 14l9 5 9-5", bar: "M3 9h18v6H3z",
-  grid: "M4 4h7v7H4zM13 4h7v7h-7zM4 13h7v7H4zM13 13h7v7h-7z", swap: "M4 8h14l-3-3M20 16H6l3 3",
+  grid: "M4 4h7v7H4zM13 4h7v7h-7zM4 13h7v7H4zM13 13h7v7h-7z", swap: "M4 8h14l-3-3M20 16H6l3 3", cmp: "M3 4h7v16H3zM14 4h7v16h-7zM5.5 9h2M5.5 13h2M16.5 9h2M16.5 13h2",
   sign: "M3 17c3-6 5-9 7-9s0 8 2 8 3-5 5-5 2 4 4 4M3 21h18", scan: "M4 8V4h4M16 4h4v4M20 16v4h-4M8 20H4v-4M8 12h8",
   cursor: "M6 4l11 8-5 1.200L10 19z", rect: "M4 6h16v12H4z", circle: "M12 5a7 7 0 1 0 0 14 7 7 0 0 0 0-14z", mark: "M5 15l9-9 4 4-9 9H5zM4 21h16",
   white: "M5 8h14v8H5zM3 20h18", back: "M11 6l-6 6 6 6M5 12h14",
