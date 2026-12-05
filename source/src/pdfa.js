@@ -44,7 +44,7 @@ tool({ id: "pdf-to-pdfa", name: "PDF to PDF/A", cat: "conv", icon: "check", keys
     for (const f of files) {
       try { await PDFDocument.load(f.bytes, { updateMetadata: false }); } catch (e) { if (/encrypt/i.test(String(e?.message))) throw pdfError(e); }
       progress(files.length > 1 ? `Converting ${f.name}…` : "Starting the converter…");
-      const r = await ghostscript([`-dPDFA=${o.level}`, "-dPDFACompatibilityPolicy=1", "-sColorConversionStrategy=RGB", "-sDEVICE=pdfwrite", "-dNOPAUSE", "-dBATCH", "-dSAFER", "-sOutputFile=/out.pdf", "/pdfa.ps", "/in.pdf"],
+      const r = await ghostscript([`-dPDFA=${o.level}`, "-dPDFACompatibilityPolicy=1", "-sColorConversionStrategy=RGB", "-dAutoRotatePages=/None", "-sDEVICE=pdfwrite", "-dNOPAUSE", "-dBATCH", "-dSAFER", "-sOutputFile=/out.pdf", "/pdfa.ps", "/in.pdf"],
         { "/in.pdf": f.bytes.slice(), "/pdfa.ps": new TextEncoder().encode(PDFA_DEF) }, n => progress(`Converting ${files.length > 1 ? f.name + ", " : ""}page ${n}…`));
       if (r.rc !== 0 || !r.out?.length) {
         console.warn(r.log.join("\n"));
