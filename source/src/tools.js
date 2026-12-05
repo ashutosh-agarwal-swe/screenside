@@ -180,16 +180,16 @@ tool({ id: "pdf-to-text", name: "PDF to Text", cat: "conv", icon: "text", desc: 
   } });
 
 /* Convert to PDF */
-tool({ id: "jpg-to-pdf", name: "JPG to PDF", cat: "conv", icon: "image", desc: "Turn JPG, PNG, WebP, GIF or BMP pictures into one PDF.", accept: ["image"], multi: true, verb: "Convert to PDF",
+tool({ id: "jpg-to-pdf", name: "JPG to PDF", cat: "conv", icon: "image", desc: "Turn JPG, PNG, HEIC, TIFF, PSD, WebP, GIF or BMP pictures into one PDF. Every page of a multi-page TIFF is kept.", accept: ["image"], multi: true, verb: "Convert to PDF",
   options: [{ id: "page", label: "Page size", type: "select", default: "fit", choices: [["fit", "Fit each picture"], ["a4", "A4"], ["letter", "US Letter"]] },
     { id: "margin", label: "Margin", type: "select", default: "0", choices: [["0", "None"], ["18", "Small"], ["40", "Large"]] }],
   async run({ files, opts: o, progress }) {
     const out = await PDFDocument.create();
-    for (const f of files) { progress(`Adding ${f.name}…`); const d = await PDFDocument.load(await imageToPdf(f.file, { page: o.page, margin: +o.margin })); for (const p of await out.copyPages(d, [0])) out.addPage(p); }
+    for (const f of files) { progress(`Adding ${f.name}…`); const d = await PDFDocument.load(await imageToPdf(f.file, { page: o.page, margin: +o.margin })); for (const p of await out.copyPages(d, d.getPageIndices())) out.addPage(p); }
     return [{ name: files.length === 1 ? baseName(files[0].name) + ".pdf" : "images.pdf", data: await out.save() }];
   } });
 async function scanPage(file, look) {
-  let bmp; try { bmp = await createImageBitmap(file); } catch { throw new Error(`${file.name} is not a picture this browser can read.`); }
+  const bmp = await pictureOf(file);
   const k = Math.min(1, 2200 / Math.max(bmp.width, bmp.height)), cv = document.createElement("canvas"); cv.width = Math.round(bmp.width * k); cv.height = Math.round(bmp.height * k);
   const c = cv.getContext("2d"); c.drawImage(bmp, 0, 0, cv.width, cv.height);
   if (look !== "color") {

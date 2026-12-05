@@ -7,8 +7,8 @@ const MIME = { pdf: "application/pdf", png: "image/png", jpg: "image/jpeg", zip:
   docx: "application/vnd.openxmlformats-officedocument.wordprocessingml.document", xlsx: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
   pptx: "application/vnd.openxmlformats-officedocument.presentationml.presentation" };
 const accepts = (t, kind) => t.accept.includes("*") || t.accept.includes(kind);
-const acceptAttr = t => t.accept.includes("*") ? "" : t.accept.map(k => k === "pdf" ? ".pdf,application/pdf" : k === "image" ? "image/*" : "." + k).join(",");
-const acceptText = t => t.accept.includes("*") ? "PDF, images, Office and text files" : t.accept.map(k => k === "pdf" ? "PDF" : k === "image" ? "JPG, PNG, WebP, GIF, BMP" : k.toUpperCase()).join(", ");
+const acceptAttr = t => t.accept.includes("*") ? "" : t.accept.map(k => k === "pdf" ? ".pdf,application/pdf" : k === "image" ? "image/*,.tif,.tiff,.heic,.heif,.psd" : "." + k).join(",");
+const acceptText = t => t.accept.includes("*") ? "PDF, images, Office and text files" : t.accept.map(k => k === "pdf" ? "PDF" : k === "image" ? "JPG, PNG, HEIC, TIFF, PSD, WebP, GIF, BMP" : k.toUpperCase()).join(", ");
 const bytesOf = async e => e.bytes || (e.bytes = await readBytes(e.file));
 const freshDoc = async e => loadDoc(await bytesOf(e));
 
