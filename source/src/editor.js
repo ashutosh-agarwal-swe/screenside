@@ -20,7 +20,7 @@
   const setTip = t => { $("edTip").textContent = t; };
 
   async function makeAsset(blob) {
-    let bmp; try { bmp = await createImageBitmap(blob); } catch { throw new Error("That picture could not be read."); }
+    const bmp = await pictureOf(blob, blob.name || "picture");
     let type = blob.type === "image/jpeg" ? "jpg" : "png";
     if (blob.type !== "image/jpeg" && blob.type !== "image/png") { const cv = document.createElement("canvas"); cv.width = bmp.width; cv.height = bmp.height; cv.getContext("2d").drawImage(bmp, 0, 0); blob = await canvasBlob(cv); type = "png"; }
     const a = { id: "a" + (++ED.seq), type, bytes: new Uint8Array(await blob.arrayBuffer()), url: URL.createObjectURL(blob), ratio: bmp.height / bmp.width };

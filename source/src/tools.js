@@ -180,16 +180,15 @@ tool({ id: "pdf-to-text", name: "PDF to Text", cat: "conv", icon: "text", desc: 
   } });
 
 /* Convert to PDF */
-tool({ id: "jpg-to-pdf", name: "JPG to PDF", cat: "conv", icon: "image", desc: "Turn JPG, PNG, WebP, GIF or BMP pictures into one PDF.", accept: ["image"], multi: true, verb: "Convert to PDF",
+tool({ id: "jpg-to-pdf", name: "JPG to PDF", cat: "conv", icon: "image", desc: "Turn JPG, PNG, HEIC, TIFF, PSD, WebP, GIF or BMP pictures into one PDF. Every page of a multi-page TIFF is kept.", accept: ["image"], multi: true, verb: "Convert to PDF",
   options: [{ id: "page", label: "Page size", type: "select", default: "fit", choices: [["fit", "Fit each picture"], ["a4", "A4"], ["letter", "US Letter"]] },
     { id: "margin", label: "Margin", type: "select", default: "0", choices: [["0", "None"], ["18", "Small"], ["40", "Large"]] }],
   async run({ files, opts: o, progress }) {
     const out = await PDFDocument.create();
-    for (const f of files) { progress(`Adding ${f.name}…`); const d = await PDFDocument.load(await imageToPdf(f.file, { page: o.page, margin: +o.margin })); for (const p of await out.copyPages(d, [0])) out.addPage(p); }
+    for (const f of files) { progress(`Adding ${f.name}…`); const d = await PDFDocument.load(await imageToPdf(f.file, { page: o.page, margin: +o.margin })); for (const p of await out.copyPages(d, d.getPageIndices())) out.addPage(p); }
     return [{ name: files.length === 1 ? baseName(files[0].name) + ".pdf" : "images.pdf", data: await out.save() }];
   } });
-async function scanPage(file, look) {
-  let bmp; try { bmp = await createImageBitmap(file); } catch { throw new Error(`${file.name} is not a picture this browser can read.`); }
+async function scanPage(bmp, look) {
   const k = Math.min(1, 2200 / Math.max(bmp.width, bmp.height)), cv = document.createElement("canvas"); cv.width = Math.round(bmp.width * k); cv.height = Math.round(bmp.height * k);
   const c = cv.getContext("2d"); c.drawImage(bmp, 0, 0, cv.width, cv.height);
   if (look !== "color") {
@@ -207,13 +206,14 @@ tool({ id: "scan", name: "PDF Scanner", cat: "conv", icon: "scan", desc: "Photog
     { id: "page", label: "Page size", type: "select", default: "a4", choices: [["a4", "A4"], ["letter", "US Letter"], ["fit", "Same shape as the photo"]] }],
   async run({ files, opts: o, progress }) {
     const out = await PDFDocument.create();
-    for (const [i, f] of files.entries()) {
-      progress(`Cleaning page ${i + 1} of ${files.length}…`);
-      const s = await scanPage(f.file, o.look), img = await out.embedJpg(s.jpg); let W, H;
+    let n = 0;
+    for (const [i, f] of files.entries()) for await (const pic of picturesOf(f.file)) {
+      progress(`Cleaning page ${++n} (file ${i + 1} of ${files.length})…`);
+      const s = await scanPage(pic, o.look), img = await out.embedJpg(s.jpg); let W, H;
       if (o.page === "fit") { const k = 842 / Math.max(s.w, s.h); W = s.w * k; H = s.h * k; } else { [W, H] = o.page === "letter" ? [612, 792] : [595.28, 841.89]; if (s.w > s.h) [W, H] = [H, W]; }
       const k = Math.min(W / s.w, H / s.h); out.addPage([W, H]).drawImage(img, { x: (W - s.w * k) / 2, y: (H - s.h * k) / 2, width: s.w * k, height: s.h * k });
     }
-    return { files: [{ name: "scan.pdf", data: await out.save() }], note: `Scanned ${files.length} page${files.length === 1 ? "" : "s"}` };
+    return { files: [{ name: "scan.pdf", data: await out.save() }], note: `Scanned ${n} page${n === 1 ? "" : "s"}` };
   } });
 const TOPDF_NOTE = "Rebuilds text, headings, lists and tables on clean pages. Pictures, fonts, colours and exact layout are not carried over.";
 tool({ id: "to-pdf", name: "TXT, HTML, CSV, EPUB, ZIP to PDF", cat: "conv", icon: "file", desc: "Also takes RTF, ODT, ODS, ODP and the preview inside Apple Pages, Numbers and Keynote files. A ZIP becomes one PDF.", note: TOPDF_NOTE,
