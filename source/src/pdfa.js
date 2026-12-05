@@ -1,0 +1,56 @@
+/* ---------- PDF/A: Ghostscript compiled to WebAssembly, run in a worker so the page keeps responding ---------- */
+/* the sRGB output intent every PDF/A file needs, using the colour profile built into Ghostscript */
+const PDFA_DEF = `%!
+[/_objdef {icc_PDFA} /type /stream /OBJ pdfmark
+[{icc_PDFA} <</N 3>> /PUT pdfmark
+[{icc_PDFA} (%rom%iccprofiles/srgb.icc) (r) file /PUT pdfmark
+[/_objdef {OutputIntent_PDFA} /type /dict /OBJ pdfmark
+[{OutputIntent_PDFA} << /Type /OutputIntent /S /GTS_PDFA1 /DestOutputProfile {icc_PDFA} /OutputConditionIdentifier (sRGB) /Info (sRGB IEC61966-2.1) >> /PUT pdfmark
+[{Catalog} <</OutputIntents [ {OutputIntent_PDFA} ]>> /PUT pdfmark
+`;
+const GS_WORKER = `onmessage = async ({ data: { wasm, args, files } }) => {
+  const log = [];
+  try {
+    const gs = await self.GSModule({ wasmBinary: wasm, print: s => { log.push(s); const m = /^Page (\\d+)/.exec(s); if (m) postMessage({ page: +m[1] }); }, printErr: s => log.push(s) });
+    for (const [n, b] of Object.entries(files)) gs.FS.writeFile(n, b);
+    let rc; try { rc = gs.callMain(args); } catch (e) { rc = e?.status ?? -1; }
+    let out = null; try { out = gs.FS.readFile("/out.pdf"); } catch {}
+    postMessage({ done: true, rc, out, log: log.slice(-40) }, out ? [out.buffer] : []);
+  } catch (e) { postMessage({ done: true, rc: -1, log: [...log.slice(-40), String(e?.message || e)] }); }
+};`;
+async function ghostscript(args, files, onPage) {
+  const [js, wasm] = await Promise.all([lazyBytes("gs/gs.js"), lazyBytes("gs/gs.wasm")]);
+  /* gs.js is an ES module; it is joined to the worker as a classic script, since a worker started from a page opened as a file cannot load another blob */
+  let src = new TextDecoder().decode(js);
+  if (!src.includes("export default Module")) throw new Error("The bundled PDF/A converter is not the expected build.");
+  src = src.replace("export default Module", "self.GSModule = Module").replaceAll("import.meta.url", "'file:///gs.js'");
+  const wUrl = URL.createObjectURL(new Blob([src, "\n;\n", GS_WORKER], { type: "text/javascript" }));
+  const w = new Worker(wUrl);
+  try {
+    return await new Promise((res, rej) => {
+      w.onmessage = ({ data: d }) => d.done ? res(d) : onPage?.(d.page);
+      w.onerror = e => rej(new Error("The PDF/A converter could not start in this browser." + (e.message ? ` (${e.message})` : "")));
+      w.postMessage({ wasm: wasm.slice(), args, files });
+    });
+  } finally { w.terminate(); URL.revokeObjectURL(wUrl); }
+}
+tool({ id: "pdf-to-pdfa", name: "PDF to PDF/A", cat: "conv", icon: "check", keys: "pdfa pdf/a archive archival iso 19005 long-term",
+  desc: "Make an archival PDF/A copy, with every font embedded and colours fixed, for courts, libraries and records offices.",
+  note: "Made by Ghostscript running inside this page. Fonts that were left out of the file are replaced by similar ones, and parts PDF/A does not allow, such as JavaScript, are left out. Check the copy before you delete the original. If an office asks for a version, PDF/A-2b is the usual choice.",
+  accept: ["pdf"], multi: true, verb: "Convert to PDF/A",
+  options: [{ id: "level", label: "Version", type: "select", default: "2", choices: [["2", "PDF/A-2b (recommended)"], ["1", "PDF/A-1b (oldest, widest support)"], ["3", "PDF/A-3b"]] }],
+  async run({ files, opts: o, progress }) {
+    const out = [];
+    for (const f of files) {
+      try { await PDFDocument.load(f.bytes, { updateMetadata: false }); } catch (e) { if (/encrypt/i.test(String(e?.message))) throw pdfError(e); }
+      progress(files.length > 1 ? `Converting ${f.name}…` : "Starting the converter…");
+      const r = await ghostscript([`-dPDFA=${o.level}`, "-dPDFACompatibilityPolicy=1", "-sColorConversionStrategy=RGB", "-sDEVICE=pdfwrite", "-dNOPAUSE", "-dBATCH", "-dSAFER", "-sOutputFile=/out.pdf", "/pdfa.ps", "/in.pdf"],
+        { "/in.pdf": f.bytes.slice(), "/pdfa.ps": new TextEncoder().encode(PDFA_DEF) }, n => progress(`Converting ${files.length > 1 ? f.name + ", " : ""}page ${n}…`));
+      if (r.rc !== 0 || !r.out?.length) {
+        console.warn(r.log.join("\n"));
+        throw new Error(/password/i.test(r.log.join(" ")) ? `${f.name} is password-protected. Run it through Unlock PDF first.` : `${f.name} could not be converted to PDF/A. It may be damaged; try Repair PDF first.`);
+      }
+      out.push(one(f, "-pdfa", r.out));
+    }
+    return out;
+  } });

@@ -8,6 +8,7 @@ Screenside bundles the libraries below inside `index.html`. All are unmodified e
 | [pdf-lib](https://github.com/Hopding/pdf-lib), Andrew Dillon | 1.17.1 | Writing and changing PDFs | MIT | `licenses/pdf-lib-LICENSE.md` |
 | [JSZip](https://github.com/Stuk/jszip), Stuart Knightley and contributors | 3.10.1 | Reading and writing ZIP-based files | MIT (dual-licensed MIT or GPLv3; used here under MIT) | `licenses/jszip-LICENSE.md` |
 | [PptxGenJS](https://github.com/gitbrent/PptxGenJS), Brent Ely | 4.0.1 | Writing PowerPoint files | MIT | `licenses/pptxgenjs-LICENSE.txt` |
+| [Ghostscript](https://www.ghostscript.com/) (GhostPDL), Artifex Software, built for browsers by [ghostpdl-wasm](https://github.com/okathira/ghostpdl-wasm) | Ghostscript 10.06.0 (`@okathira/ghostpdl-wasm` 1.1.0, `dist/gs.js` and `dist/gs.wasm`) | Making PDF/A copies; its built-in sRGB colour profile is the one written into them | AGPL-3.0 | `licenses/ghostscript-LICENSE.txt` |
 
 PDF.js ships three image and colour decoders, which are bundled as well:
 
