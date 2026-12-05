@@ -59,8 +59,8 @@ async function pdfaPrep(bytes, level) {
       const sub = a.lookup(N("Subtype"))?.asString?.() ?? "";
       if (sub === "/FileAttachment") { if (level < 3) { changed = true; continue; } const fs = a.get(N("FS")); if (fs) specs.push(fs); }
       const fl = a.lookup(N("F"))?.asNumber?.() ?? 0;
-      /* Print on; hidden annotations (Invisible, Hidden, NoView) are left for Ghostscript to drop */
-      if (sub !== "/Popup" && !(fl & 4) && !(fl & 35)) { a.set(N("F"), PDFNumber.of(fl | 4)); changed = true; }
+      /* Print on for links and for annotations that carry their own appearance; the rest (and hidden ones) are left for Ghostscript to drop */
+      if ((sub === "/Link" || a.has(N("AP"))) && !(fl & 4) && !(fl & 35)) { a.set(N("F"), PDFNumber.of(fl | 4)); changed = true; }
       keep.push(annots.get(i));
     }
     if (keep.length !== annots.size()) page.node.set(N("Annots"), ctx.obj(keep));
