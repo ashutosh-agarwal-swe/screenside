@@ -49,6 +49,8 @@
       if (m.tools.includes("draw")) bar.push(h("select", { "aria-label": "Line thickness", title: "Line thickness", onchange: e => setProp("width", +e.target.value) }, [[1, "Thin"], [2, "Medium"], [4, "Thick"], [8, "Marker"]].map(([v, l]) => h("option", { value: v, selected: ED.width === v }, l))));
     }
     if (ED.mode === "sign") bar.push(h("button", { class: "btn", onclick: openSig }, ED.sig ? "Change signature" : "Create signature"), h("button", { class: "btn", onclick: addDate }, "Add date"));
+    if (ED.mode === "redact") bar.push(h("span", { class: "sep" }), h("select", { id: "rdKind", "aria-label": "What to find", onchange: e => { $("rdText").hidden = e.target.value !== "text"; } }, [["text", "Text"], ["email", "Email addresses"], ["phone", "Phone numbers"]].map(([v, l]) => h("option", { value: v }, l))),
+      h("input", { id: "rdText", type: "search", placeholder: "Words to find", "aria-label": "Words to find", style: { width: "150px" }, onkeydown: e => { e.stopPropagation(); if (e.key === "Enter") markMatches(); } }), h("button", { class: "btn", onclick: markMatches }, "Mark all"));
     if (ED.mode === "crop") bar.push(h("label", { class: "ck", style: { display: "flex", gap: "6px", alignItems: "center" } }, h("input", { type: "checkbox", id: "cropAll", checked: ED.cropAll, onchange: e => { ED.cropAll = e.target.checked; ED.objs = ED.objs.slice(-1); redrawAll(); } }), "Same crop on every page"));
     if (m.finish) bar.push(h("span", { class: "sep" }), h("button", { class: "btn icon", title: "Undo (Ctrl+Z)", "aria-label": "Undo", disabled: !ED.undo.length, html: ic("undo"), onclick: undo }),
       h("button", { class: "btn icon danger", title: "Delete selected (Del)", "aria-label": "Delete selected", disabled: !ED.sel, html: ic("trash"), onclick: delSel }));
@@ -80,6 +82,34 @@
     let i = ED.pages.findIndex(p => { const r = p.el.getBoundingClientRect(); return r.top <= mid && r.bottom >= mid; }); if (i < 0) i = 0;
     snapshot(); const o = { id: uid(), type: "text", page: i, x: ED.pages[i].w / 2 - 40, y: ED.pages[i].h / 2, text: new Date().toLocaleDateString(), size: ED.fsz, color: ED.color };
     measure(o); ED.objs.push(o); ED.sel = o.id; ED.cur = "select"; buildBar(); redrawAll();
+  }
+
+  /* find text and cover every match with a redaction box; boxes follow each text run's direction, letters are spaced evenly */
+  async function markMatches() {
+    const kind = $("rdKind").value, q = $("rdText").value.trim();
+    if (kind === "text" && !q) return toast("Write the words to find first.");
+    const re = kind === "email" ? /[\p{L}\p{N}._%+-]+@[\p{L}\p{N}.-]+\.\p{L}{2,}/gu : kind === "phone" ? /(?:\+?\d[\d ().-]{6,}\d)/g : new RegExp(q.replace(/[.*+?^${}()|[\]\\]/g, "\\$&").replace(/\s+/g, "\\s+"), "giu");
+    let n = 0; const mc = document.createElement("canvas").getContext("2d"); snapshot(); setTip("Searching…");
+    for (let i = 0; i < ED.pages.length; i++) {
+      const page = await ED.js.getPage(i + 1), vp = page.getViewport({ scale: 1 });
+      const tc = await page.getTextContent();
+      for (const it of tc.items) {
+        if (!it.str) continue;
+        const t = pdfjsLib.Util.transform(vp.transform, it.transform), len = Math.hypot(t[0], t[1]) || 1, ux = t[0] / len, uy = t[1] / len, vx = t[2], vy = t[3];
+        const W = it.width * vp.scale || len * it.str.length * 0.5;
+        for (const m of it.str.matchAll(re)) {
+          if (kind === "phone" && m[0].replace(/\D/g, "").length < 7) continue;
+          mc.font = `100px ${tc.styles[it.fontName]?.fontFamily || "sans-serif"}`;
+          const full = mc.measureText(it.str).width || 1, pad = 0.12 * Math.hypot(vx, vy);
+          const a = mc.measureText(it.str.slice(0, m.index)).width / full * W - pad, b = mc.measureText(it.str.slice(0, m.index + m[0].length)).width / full * W + pad, pts = [];
+          for (const d of [a, b]) for (const up of [-0.25, 1]) pts.push([t[4] + ux * d + vx * up, t[5] + uy * d + vy * up]);
+          const xs = pts.map(p => p[0]), ys = pts.map(p => p[1]), x = Math.min(...xs) - 1, y = Math.min(...ys) - 1;
+          ED.objs.push({ id: uid(), type: "redact", page: i, x, y, w: Math.max(...xs) - x + 1, h: Math.max(...ys) - y + 1 }); n++;
+        }
+      }
+    }
+    if (!n) ED.undo.pop();
+    buildBar(); redrawAll(); setTip(n ? `Marked ${n} match${n === 1 ? "" : "es"}. Check each box, move or delete any that are off, then redact.` : "Nothing found. Scanned pages have no text to search: draw the boxes by hand.");
   }
 
   /* pages */

@@ -332,12 +332,50 @@ tool({ id: "protect", name: "Protect PDF", cat: "sec", icon: "lock", desc: "Encr
     const plain = await (await freshDoc(f)).save({ useObjectStreams: false });
     return { files: [one(f, "-protected", await encryptPdf(plain, o.pw))], note: "Encrypted. Keep the password safe" };
   } });
-tool({ id: "unlock", name: "Unlock PDF", cat: "sec", icon: "unlock", desc: "Remove the password from a PDF you are allowed to open.", note: "You must know the password. The unlocked copy is rebuilt from pictures of each page, so it looks identical but its text cannot be selected.", accept: ["pdf"], allowLocked: true, verb: "Unlock",
+/* PDF permission bits (ISO 32000-1, table 22) that Restrict PDF can turn off */
+const PERMS = [["print", "Printing", 4 | 2048], ["copy", "Copying text and pictures", 16 | 512], ["modify", "Changing pages and content", 8 | 1024], ["annotate", "Adding comments and filling forms", 32 | 256]];
+/* Ghostscript rewrites the file without its encryption, so text stays selectable */
+async function decryptPdf(bytes, pw, progress) {
+  progress?.("Opening the protected file…");
+  const pages = (await openJs(bytes, pw || undefined)).numPages;
+  const r = await ghostscript(["-sDEVICE=pdfwrite", "-dNOPAUSE", "-dBATCH", "-dSAFER", "-dAutoRotatePages=/None", `-sPDFPassword=${pw}`, "-sOutputFile=/out.pdf", "/in.pdf"],
+    { "/in.pdf": bytes.slice() }, n => progress?.(`Opening page ${n}…`));
+  /* Ghostscript exits with 0 even when it could not decrypt, so check its log and the page count too */
+  let doc = null;
+  if (r.rc === 0 && r.out?.length && !r.log.some(l => /Password did not work|Cannot decrypt|Couldn't initialise/i.test(l))) try { doc = await loadDoc(r.out); } catch {}
+  if (!doc || doc.getPageCount() !== pages) { console.warn(r.log.join("\n")); throw new Error("This protected PDF could not be rewritten without its encryption."); }
+  return doc;
+}
+tool({ id: "change-password", name: "Change PDF Password", cat: "sec", icon: "lock", desc: "Replace the password of a protected PDF with a new one.", note: "You must know the current password. The file is rewritten and encrypted again with AES-256. Pick a long password: nobody, including this tool, can recover the file if it is lost.", accept: ["pdf"], allowLocked: true, verb: "Change password",
+  options: [{ id: "old", label: "Current password", type: "password", default: "" }, { id: "pw", label: "New password", type: "password", default: "" }, { id: "pw2", label: "Repeat new password", type: "password", default: "" }],
+  async run({ files: [f], opts: o, progress }) {
+    if (!f.locked) throw new Error("This PDF has no password yet. Use Protect PDF to add one.");
+    if (!o.pw) throw new Error("Choose a new password first.");
+    if (o.pw !== o.pw2) throw new Error("The two new passwords do not match.");
+    const plain = await (await decryptPdf(f.bytes, o.old, progress)).save({ useObjectStreams: false });
+    progress("Encrypting…");
+    return { files: [one(f, "-new-password", await encryptPdf(plain, o.pw))], note: "Password changed. Keep the new one safe" };
+  } });
+tool({ id: "restrict", name: "Restrict PDF", cat: "sec", icon: "lock", desc: "Block printing, copying or editing, while the file still opens without a password.", note: "The restrictions are encrypted into the file with AES-256 and an owner password. Readers that follow the PDF standard obey them, but they are a request, not a lock: some programs ignore them. To stop people opening the file, use Protect PDF.", accept: ["pdf"], verb: "Restrict",
+  options: [...PERMS.map(([id, label]) => ({ id: "no_" + id, label: "Block " + label.toLowerCase(), type: "check", default: id !== "annotate", wide: true })),
+    { id: "pw", label: "Owner password", type: "password", default: "", hint: "Needed later to lift the restrictions." }, { id: "pw2", label: "Repeat owner password", type: "password", default: "" }],
+  async run({ files: [f], opts: o }) {
+    const off = PERMS.filter(([id]) => o["no_" + id]);
+    if (!off.length) throw new Error("Tick at least one thing to block.");
+    if (!o.pw) throw new Error("Choose an owner password first.");
+    if (o.pw !== o.pw2) throw new Error("The two passwords do not match.");
+    const plain = await (await freshDoc(f)).save({ useObjectStreams: false });
+    const P = off.reduce((p, [, , bits]) => p & ~bits, -4);
+    return { files: [one(f, "-restricted", await encryptPdf(plain, "", o.pw, P))], note: "Blocked: " + off.map(([, l]) => l.toLowerCase()).join(", ") };
+  } });
+tool({ id: "unlock", name: "Unlock PDF", cat: "sec", icon: "unlock", desc: "Remove the password or the printing and copying blocks from a PDF you are allowed to open.", note: "You must know the password, unless the file only blocks printing or copying. The file is rewritten without its encryption, so text stays selectable. If that fails, the copy is rebuilt from pictures of each page.", accept: ["pdf"], allowLocked: true, verb: "Unlock",
   options: [{ id: "pw", label: "Password", type: "password", default: "", hint: "Leave empty if the file opens without one and only blocks printing or copying." }],
   async run({ files: [f], opts: o, progress }) {
     if (!f.locked) throw new Error("This PDF is not password-protected. There is nothing to unlock.");
     const js = await openJs(f.bytes, o.pw || undefined);
-    return { files: [one(f, "-unlocked", await rasterize(js, { dpi: 170, quality: 0.86, progress }))], note: "Unlocked copy made" };
+    try { return { files: [one(f, "-unlocked", await (await decryptPdf(f.bytes, o.pw || "", progress)).save())], note: "Unlocked copy made" }; }
+    catch (e) { console.warn(e); }
+    return { files: [one(f, "-unlocked", await rasterize(js, { dpi: 170, quality: 0.86, progress }))], note: "Unlocked copy made from pictures of each page, so its text cannot be selected", warn: true };
   } });
 tool({ id: "flatten", name: "Flatten PDF", cat: "sec", icon: "layers", desc: "Lock form answers into the page so they can no longer be edited.", accept: ["pdf"], verb: "Flatten",
   options: [{ id: "all", label: "Flatten everything: turn each page into one picture", type: "check", default: false, wide: true, hint: "Stops all editing and copying of text, at the cost of selectable text." }],

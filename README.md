@@ -2,7 +2,7 @@
 
 Free PDF tools that run entirely in your browser. Nothing is uploaded.
 
-Merge, split, organize, rotate, compress, convert (including iPhone HEIC photos, multi-page TIFFs, Photoshop files, Korean HWP documents and InDesign page previews), compare two versions, edit, annotate, sign, redact, crop, number, watermark, stamp Bates numbers, fill forms, protect and unlock PDFs, inspect or wipe the personal details stored inside a file, pull embedded pictures out, arrange pages for print or a booklet, fit every page to one paper size, convert to greyscale, make archival PDF/A copies, repair damaged files, fit a file under an upload limit, straighten crooked scans, and make scans searchable in English or French. 45 tools.
+Merge, split, organize, rotate, compress, convert (including iPhone HEIC photos, multi-page TIFFs, Photoshop files, Korean HWP documents and InDesign page previews), compare two versions, edit, annotate, sign, redact (including finding words, emails or phone numbers to black out), crop, number, watermark, stamp Bates numbers, add headers and footers, fill forms, protect and unlock PDFs, change a password, block printing or copying, inspect or wipe the personal details stored inside a file, see what a file is made of (fonts, page sizes, pictures, attachments), pull embedded pictures out, arrange pages for print or a booklet, fit every page to one paper size, convert to greyscale, make archival PDF/A copies, repair damaged files, fit a file under an upload limit, straighten crooked scans, and make scans searchable in English or French. 52 tools.
 
 **Site:** https://screenside.ca
 
