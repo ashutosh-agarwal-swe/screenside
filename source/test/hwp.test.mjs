@@ -51,3 +51,13 @@ test("hwpBlocks names old HWP 3 files and damaged files", async () => {
   await assert.rejects(hwpBlocks(new TextEncoder().encode("HWP Document File V3.00 \x1a\x01\x02\x03\x04\x05"), "a.hwp"), /old HWP 3 file/);
   await assert.rejects(hwpBlocks(new Uint8Array(600), "b.hwp"), /could not be opened/);
 });
+
+test("cfbStreams gives up quickly on a file whose sector lists repeat forever", () => {
+  const { cfbStreams } = new Function(src + "\nreturn { cfbStreams };")();
+  const u8 = new Uint8Array(2048), v = new DataView(u8.buffer);
+  u8.set([0xd0, 0xcf, 0x11, 0xe0, 0xa1, 0xb1, 0x1a, 0xe1]); v.setUint16(0x1e, 9, true); v.setUint16(0x20, 6, true);
+  v.setUint32(0x44, 0, true); v.setUint32(0x48, 1e9, true);   /* the extra FAT list points at itself, a billion times */
+  const t = performance.now();
+  assert.throws(() => cfbStreams(u8), /no root/);
+  assert.ok(performance.now() - t < 1000);
+});
