@@ -164,14 +164,20 @@ async function hwpBlocks(bytes, name) {
 }
 /* HWPX is zipped XML (OWPML) */
 const kidsLocal = (n, name) => [...n.children].filter(c => c.localName === name);
-function hwpxPara(p, out, cs) {
+/* st.del: inside a tracked deletion, which Hancom's final view hides; it can run across paragraphs */
+function hwpxPara(p, out, cs, st = { del: false }) {
   if (p.getAttribute("pageBreak") === "1" && out.length) out.push({ type: "break" });
   const runs = [], after = [];
   for (const run of kidsLocal(p, "run")) {
     const s = cs[run.getAttribute("charPrIDRef")] || {};
     for (const c of run.children) {
-      if (c.localName === "t") {
-        let t = ""; for (const n of c.childNodes) t += n.nodeType === 3 ? n.nodeValue : { tab: "\t", lineBreak: "\n", nbSpace: " ", fwSpace: " ", hyphen: "-" }[n.localName] || (n.localName === "markpenBegin" || n.localName === "markpenEnd" ? "" : n.textContent);
+      if (c.localName === "deleteBegin" || c.localName === "deleteEnd") st.del = c.localName === "deleteBegin";
+      else if (c.localName === "t") {
+        let t = "";
+        for (const n of c.childNodes) {
+          if (n.localName === "deleteBegin" || n.localName === "deleteEnd") st.del = n.localName === "deleteBegin";
+          else if (!st.del) t += n.nodeType === 3 ? n.nodeValue : { tab: "\t", lineBreak: "\n", nbSpace: " ", fwSpace: " ", hyphen: "-" }[n.localName] ?? (/^(markpen|insert)(Begin|End)$/.test(n.localName) ? "" : n.textContent);
+        }
         runs.push({ text: t, b: !!s.b, i: !!s.i, size: s.size });
       } else if (c.localName === "tbl") after.push(c);
       else if (c.localName !== "ctrl" && c.localName !== "secPr") for (const dt of c.getElementsByTagNameNS("*", "drawText")) after.push(dt);
@@ -179,13 +185,13 @@ function hwpxPara(p, out, cs) {
   }
   if (runs.some(x => x.text.trim()) || !after.length) out.push({ type: "p", runs: runs.some(x => x.text.trim()) ? runs : [] });
   for (const el of after) {
-    if (el.localName === "drawText") { for (const sl of kidsLocal(el, "subList")) for (const q of kidsLocal(sl, "p")) hwpxPara(q, out, cs); continue; }
+    if (el.localName === "drawText") { for (const sl of kidsLocal(el, "subList")) for (const q of kidsLocal(sl, "p")) hwpxPara(q, out, cs, st); continue; }
     const grid = [];
     for (const tr of kidsLocal(el, "tr")) for (const tc of kidsLocal(tr, "tc")) {
       const ad = kidsLocal(tc, "cellAddr")[0], sp = kidsLocal(tc, "cellSpan")[0];
       const col = +(ad?.getAttribute("colAddr") ?? 0), row = +(ad?.getAttribute("rowAddr") ?? grid.length), span = Math.min(64, +(sp?.getAttribute("colSpan") || 1));
       if (!(row <= 5000 && col <= 200)) continue;
-      const cell = []; for (const sl of kidsLocal(tc, "subList")) for (const q of kidsLocal(sl, "p")) hwpxPara(q, cell, cs);
+      const cell = []; for (const sl of kidsLocal(tc, "subList")) for (const q of kidsLocal(sl, "p")) hwpxPara(q, cell, cs, st);
       const g = grid[row] ||= []; g[col] = cell.map(blockText).join("\n").trim(); for (let k = 1; k < span; k++) g[col + k] ??= "";
     }
     const rows = Array.from(grid, r => Array.from(r || [], v => v ?? ""));
@@ -201,6 +207,7 @@ async function hwpxBlocks(zip, name) {
   const secs = Object.keys(zip.files).filter(n => /^Contents\/section\d+\.xml$/i.test(n)).sort((a, b) => +a.match(/\d+/)[0] - +b.match(/\d+/)[0]);
   if (!secs.length) throw new Error(`${name} holds no document text. The file may be damaged.`);
   const out = [];
-  for (const s of secs) { const doc = await read(s); if (doc?.documentElement) for (const p of kidsLocal(doc.documentElement, "p")) hwpxPara(p, out, cs); }
+  const st = { del: false };
+  for (const s of secs) { const doc = await read(s); for (const p of kidsLocal(doc.documentElement, "p")) hwpxPara(p, out, cs, st); }
   return hwpHeadings(out);
 }
