@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Screenside PDF Tools</title>
 <meta name="referrer" content="no-referrer">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-w86Ox2HvF9/Mkoxx2AdaHWgCoNcmRbbDacas9zUtW2o=' 'wasm-unsafe-eval' blob:; worker-src blob:; child-src blob:; style-src 'unsafe-inline'; img-src blob: data:; connect-src 'none'; font-src 'none'; media-src 'none'; object-src 'none'; frame-src 'none'; manifest-src 'none'; form-action 'none'; base-uri 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-RxT9AEg9P8vJtGiuCb8s7C9c7s5QlwVfcs0YfXU57BE=' 'wasm-unsafe-eval' blob:; worker-src blob:; child-src blob:; style-src 'unsafe-inline'; img-src blob: data:; connect-src 'none'; font-src 'none'; media-src 'none'; object-src 'none'; frame-src 'none'; manifest-src 'none'; form-action 'none'; base-uri 'none'">
 <style>
 /* Layout idea: a light table. One fixed header, then a single view at a time: tool shelf, tool bench, page desk or page editor. */
 :root {
@@ -1531,6 +1531,7 @@ async function anyToPdf(name, bytes, o = {}, budget = { bytes: ZIP_MAX_BYTES, en
   if (ext === "pdf") return bytes;
   if (IMG_EXT.test(ext)) return await imageToPdf(file());
   if (/^(doc|xls|ppt)$/.test(ext)) throw new Error(`${name}: old binary Office files cannot be read here. Save it as .${ext}x first.`);
+  if (ext === "indd") return await inddToPdf(bytes, name);
   if (/^(pages|numbers|key)$/.test(ext)) {
     let zip; try { zip = await JSZip.loadAsync(bytes); } catch { throw new Error(`${name} could not be opened. The file may be damaged.`); } guardZip(zip, name, budget);
     const pv = Object.keys(zip.files).find(n => /(^|\/)QuickLook\/Preview\.pdf$/i.test(n)); if (pv) return await zip.files[pv].async("uint8array");
@@ -1787,6 +1788,69 @@ async function hwpxBlocks(zip, name) {
     for (const p of kidsLocal(doc.documentElement, "p")) hwpxPara(p, out, cs, st);
   }
   return hwpHeadings(out);
+}
+
+/* ===== indd.js ===== */
+/* ---------- InDesign .indd -> PDF of the page previews saved inside it ----------
+   The layout format is closed, but InDesign writes XMP metadata into the file, and its xmp:PageInfo holds a JPEG of each of the first pages. */
+const INDD_GUID = [0x06, 0x06, 0xed, 0xf5, 0xd8, 0x1d, 0x46, 0xe5, 0xbd, 0x31, 0xef, 0xe7, 0xfe, 0x74, 0xb7, 0x1d];
+function bytesFind(u8, pat, from = 0, to = u8.length) {
+  for (let i = u8.indexOf(pat[0], from); i >= 0 && i + pat.length <= to; i = u8.indexOf(pat[0], i + 1)) {
+    let k = 1; while (k < pat.length && u8[i + k] === pat[k]) k++;
+    if (k === pat.length) return i;
+  }
+  return -1;
+}
+/* [start, end) of each XMP packet; the file keeps older copies too, so there are usually several */
+function xmpPackets(u8) {
+  const enc = s => [...s].map(c => c.charCodeAt(0)), begin = enc("<?xpacket begin"), end = enc("<?xpacket end"), out = [];
+  /* a copy cut short has no end of its own: the next end found then lies past the next packet's start */
+  for (let s = bytesFind(u8, begin); s >= 0;) {
+    const e = bytesFind(u8, end, s + begin.length); if (e < 0) break;
+    const next = bytesFind(u8, begin, s + begin.length, e);
+    if (next < 0) out.push([s, e]);
+    s = next >= 0 ? next : bytesFind(u8, begin, e);
+  }
+  return out;
+}
+const xmpKid = (el, name) => [...el.children].find(c => c.localName === name);
+const xmpProp = (el, name) => { const a = [...el.attributes].find(a => a.localName === name); return a ? a.value : xmpKid(el, name)?.textContent.trim(); };
+const xmpItems = el => { const list = el && [...el.children].find(c => /^(Seq|Alt|Bag)$/.test(c.localName)); return list ? [...list.children].map(li => xmpKid(li, "Description") || li) : []; };
+const INDD_UNIT = { Inches: 72, Millimeters: 72 / 25.4, Centimeters: 72 / 2.54, Picas: 12, Points: 1, Pixels: 1 };
+/* the page previews of one packet's own (top-level) description; placed files' metadata sits deeper, in xmpMM:Pantry */
+function inddPacket(xml) {
+  const rdf = xmlDoc(xml).getElementsByTagNameNS("*", "RDF")[0]; if (!rdf) return null;
+  for (const d of [...rdf.children].filter(c => c.localName === "Description")) {
+    const shots = xmpItems(xmpKid(d, "PageInfo")), thumbs = shots.length ? shots : xmpItems(xmpKid(d, "Thumbnails"));
+    const pages = thumbs.map(t => ({ n: +xmpProp(t, "PageNumber") || 0, w: +xmpProp(t, "width") || 0, h: +xmpProp(t, "height") || 0, fmt: xmpProp(t, "format") || "JPEG", b64: xmpProp(t, "image") || "" }))
+      .filter(p => /jpe?g/i.test(p.fmt) && p.b64).sort((a, b) => a.n - b.n);
+    if (!pages.length) continue;
+    const ms = xmpKid(d, "MaxPageSize"), u = ms && INDD_UNIT[xmpProp(ms, "unit")] || 0;
+    return { pages, tool: xmpProp(d, "CreatorTool") || "", date: Date.parse(xmpProp(d, "MetadataDate") || xmpProp(d, "ModifyDate") || "") || 0,
+      max: u ? [+xmpProp(ms, "w") * u, +xmpProp(ms, "h") * u] : null };
+  }
+  return null;
+}
+async function inddToPdf(bytes, name) {
+  if (bytes.length < 16 || INDD_GUID.some((b, i) => bytes[i] !== b)) throw new Error(`${name} is not an InDesign document.`);
+  const need = [..."xmp:PageInfo"].map(c => c.charCodeAt(0)), alt = [..."xmp:Thumbnails"].map(c => c.charCodeAt(0)), utf8 = new TextDecoder();
+  let best = null;
+  for (const [s, e] of xmpPackets(bytes)) {
+    if (bytesFind(bytes, need, s, e) < 0 && bytesFind(bytes, alt, s, e) < 0) continue;
+    const p = inddPacket(utf8.decode(bytes.subarray(s, e)) + "<?xpacket end='r'?>"); if (!p) continue;
+    p.rank = [+/InDesign/.test(p.tool), p.date, p.pages.length, e - s];
+    const k = best ? p.rank.findIndex((v, i) => v !== best.rank[i]) : 0;
+    if (k >= 0 && (!best || p.rank[k] > best.rank[k])) best = p;   /* prefer InDesign's own, then the latest save, then the most pages */
+  }
+  if (!best) throw new Error(`${name} holds no page previews. In InDesign, turn on Preferences > File Handling > Always Save Preview Images with Documents, save the file, and try again.`);
+  const doc = await PDFDocument.create();
+  for (const p of best.pages) {
+    let img; try { img = await doc.embedJpg(Uint8Array.from(atob(p.b64.replace(/\s+/g, "")), c => c.charCodeAt(0))); } catch { continue; }
+    const [mw, mh] = best.max?.every(v => v > 0 && v < 14400) ? best.max : [612, 792], k = Math.min(mw / img.width, mh / img.height);
+    doc.addPage([img.width * k, img.height * k]).drawImage(img, { x: 0, y: 0, width: img.width * k, height: img.height * k });
+  }
+  if (!doc.getPageCount()) throw new Error(`${name}: its page previews could not be read. The file may be damaged.`);
+  return await doc.save();
 }
 
 /* ===== crypto.js ===== */
@@ -2057,8 +2121,8 @@ tool({ id: "scan", name: "PDF Scanner", cat: "conv", icon: "scan", desc: "Photog
     return { files: [{ name: "scan.pdf", data: await out.save() }], note: `Scanned ${n} page${n === 1 ? "" : "s"}` };
   } });
 const TOPDF_NOTE = "Rebuilds text, headings, lists and tables on clean pages. Pictures, fonts, colours and exact layout are not carried over.";
-tool({ id: "to-pdf", name: "TXT, HTML, CSV, EPUB, ZIP to PDF", cat: "conv", icon: "file", desc: "Also takes RTF, ODT, ODS, ODP and the preview inside Apple Pages, Numbers and Keynote files. A ZIP becomes one PDF.", note: TOPDF_NOTE,
-  accept: ["txt", "md", "rtf", "html", "htm", "csv", "tsv", "epub", "zip", "odt", "ods", "odp", "docx", "xlsx", "pptx", "hwp", "hwpx", "pages", "numbers", "key"], multi: true, verb: "Convert to PDF",
+tool({ id: "to-pdf", name: "TXT, HTML, CSV, EPUB, ZIP to PDF", cat: "conv", icon: "file", desc: "Also takes RTF, ODT, ODS, ODP and the preview inside Apple Pages, Numbers, Keynote and InDesign files. A ZIP becomes one PDF.", note: TOPDF_NOTE,
+  accept: ["txt", "md", "rtf", "html", "htm", "csv", "tsv", "epub", "zip", "odt", "ods", "odp", "docx", "xlsx", "pptx", "hwp", "hwpx", "pages", "numbers", "key", "indd"], multi: true, verb: "Convert to PDF",
   options: [{ id: "size", label: "Page size", type: "select", default: "a4", choices: [["a4", "A4"], ["letter", "US Letter"]] }, { id: "fs", label: "Text size", type: "select", default: "11", choices: [["9", "Small"], ["11", "Normal"], ["13", "Large"]] },
     { id: "join", label: "Combine everything into one PDF", type: "check", default: false, show: (o, tv) => tv.files.length > 1 }],
   async run({ files, opts: o, progress }) {
@@ -2068,6 +2132,7 @@ tool({ id: "to-pdf", name: "TXT, HTML, CSV, EPUB, ZIP to PDF", cat: "conv", icon
     return out;
   } });
 alias("to-pdf", { id: "hwp-to-pdf", base: "to-pdf", name: "HWP to PDF", icon: "file", keys: "hwp hwpx hancom hangul 한글 한컴 korean", desc: "Convert Hancom Office .hwp and .hwpx documents to PDF. Korean text stays searchable.", accept: ["hwp", "hwpx"], note: TOPDF_NOTE + " Files with a password and distribution (read-only) documents cannot be read." });
+alias("to-pdf", { id: "indd-to-pdf", base: "to-pdf", name: "InDesign to PDF", icon: "image", keys: "indd indesign adobe preview", desc: "Make a PDF from the page previews saved inside an InDesign .indd file.", accept: ["indd"], note: "InDesign saves a small picture of each of the first pages inside the file (the first 2 unless changed in its settings). This makes a PDF of those pictures: low resolution and no selectable text. For a full-quality PDF, export from InDesign." });
 alias("to-pdf", { id: "word-to-pdf", base: "to-pdf", name: "Word to PDF", icon: "file", desc: "Convert .docx, .odt, .rtf or .txt documents to PDF.", accept: ["docx", "doc", "odt", "rtf", "txt"] });
 alias("to-pdf", { id: "excel-to-pdf", base: "to-pdf", name: "Excel to PDF", icon: "table", desc: "Convert .xlsx, .ods or .csv sheets to PDF tables.", accept: ["xlsx", "xls", "ods", "csv"], note: TOPDF_NOTE + " Dates stored as serial numbers show as numbers." });
 alias("to-pdf", { id: "ppt-to-pdf", base: "to-pdf", name: "PPT to PDF", icon: "slides", desc: "Convert .pptx or .odp slides to a PDF of their text.", accept: ["pptx", "ppt", "odp"], note: "Carries each slide's title and text only, one slide per page. Pictures, shapes and design are not carried over." });
