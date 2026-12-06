@@ -40,7 +40,7 @@ libheif is kept as its own unchanged files (`source/vendor/img/libheif.js` and `
 
 ### The Korean font
 
-`source/vendor/kr/NotoSansKR-Regular.ttf` and `NotoSansKR-Bold.ttf` are made from the Noto Sans KR variable font with fontTools: pinned to weight 400 and 700 (`fontTools.varLib.instancer`), then cut down with `pyftsubset` to Hangul syllables and jamo, Latin, kana, punctuation and common symbols, plus about 4,900 common Hanja in the regular weight only. Both are saved with their glyphs padded to 4 bytes (`font["glyf"].padding = 4`), because fontkit misreads glyphs that are not. The result is still licensed under the SIL Open Font License; nothing else is changed.
+`source/vendor/kr/NotoSansKR-Regular.ttf` and `NotoSansKR-Bold.ttf` are made from the Noto Sans KR variable font with fontTools: pinned to weight 400 and 700 (`fontTools.varLib.instancer`), then cut down with `pyftsubset` to Hangul syllables and jamo, Latin, Greek, Cyrillic, kana, punctuation, currency, maths, arrows, box drawing, units such as ㎡ and other common symbols, plus about 4,900 common Hanja in the regular weight only. Both are saved with their glyphs padded to 4 bytes (`font["glyf"].padding = 4`), because fontkit misreads glyphs that are not. The result is still licensed under the SIL Open Font License; nothing else is changed.
 
 ### HWP
 
