@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Screenside PDF Tools</title>
 <meta name="referrer" content="no-referrer">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-RxT9AEg9P8vJtGiuCb8s7C9c7s5QlwVfcs0YfXU57BE=' 'wasm-unsafe-eval' blob:; worker-src blob:; child-src blob:; style-src 'unsafe-inline'; img-src blob: data:; connect-src 'none'; font-src 'none'; media-src 'none'; object-src 'none'; frame-src 'none'; manifest-src 'none'; form-action 'none'; base-uri 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-hPlmW1jjDWQgM9opZnNhnxINDmPdJvUBbnkomYPgJg8=' 'wasm-unsafe-eval' blob:; worker-src blob:; child-src blob:; style-src 'unsafe-inline'; img-src blob: data:; connect-src 'none'; font-src 'none'; media-src 'none'; object-src 'none'; frame-src 'none'; manifest-src 'none'; form-action 'none'; base-uri 'none'">
 <style>
 /* Layout idea: a light table. One fixed header, then a single view at a time: tool shelf, tool bench, page desk or page editor. */
 :root {
@@ -1817,32 +1817,36 @@ const xmpKid = (el, name) => [...el.children].find(c => c.localName === name);
 const xmpProp = (el, name) => { const a = [...el.attributes].find(a => a.localName === name); return a ? a.value : xmpKid(el, name)?.textContent.trim(); };
 const xmpItems = el => { const list = el && [...el.children].find(c => /^(Seq|Alt|Bag)$/.test(c.localName)); return list ? [...list.children].map(li => xmpKid(li, "Description") || li) : []; };
 const INDD_UNIT = { Inches: 72, Millimeters: 72 / 25.4, Centimeters: 72 / 2.54, Picas: 12, Points: 1, Pixels: 1 };
-/* the page previews of one packet's own (top-level) description; placed files' metadata sits deeper, in xmpMM:Pantry */
+/* the page previews of one packet's own (top-level) description; placed files' metadata sits deeper, in xmpMM:Pantry.
+   A save without previews still gives its date, so older previews are not passed off as current. */
 function inddPacket(xml) {
   const rdf = xmlDoc(xml).getElementsByTagNameNS("*", "RDF")[0]; if (!rdf) return null;
-  for (const d of [...rdf.children].filter(c => c.localName === "Description")) {
+  const ds = [...rdf.children].filter(c => c.localName === "Description"), prop = k => ds.map(d => xmpProp(d, k)).find(Boolean) || "";
+  const tool = prop("CreatorTool"), date = Date.parse(prop("MetadataDate") || prop("ModifyDate")) || 0;
+  for (const d of ds) {
     const shots = xmpItems(xmpKid(d, "PageInfo")), thumbs = shots.length ? shots : xmpItems(xmpKid(d, "Thumbnails"));
     const pages = thumbs.map(t => ({ n: +xmpProp(t, "PageNumber") || 0, w: +xmpProp(t, "width") || 0, h: +xmpProp(t, "height") || 0, fmt: xmpProp(t, "format") || "JPEG", b64: xmpProp(t, "image") || "" }))
       .filter(p => /jpe?g/i.test(p.fmt) && p.b64).sort((a, b) => a.n - b.n);
     if (!pages.length) continue;
     const ms = xmpKid(d, "MaxPageSize"), u = ms && INDD_UNIT[xmpProp(ms, "unit")] || 0;
-    return { pages, tool: xmpProp(d, "CreatorTool") || "", date: Date.parse(xmpProp(d, "MetadataDate") || xmpProp(d, "ModifyDate") || "") || 0,
-      max: u ? [+xmpProp(ms, "w") * u, +xmpProp(ms, "h") * u] : null };
+    return { pages, tool, date, max: u ? [+xmpProp(ms, "w") * u, +xmpProp(ms, "h") * u] : null };
   }
-  return null;
+  return { pages: [], tool, date, own: /application\/x-indesign/.test(prop("format")) };
 }
 async function inddToPdf(bytes, name) {
   if (bytes.length < 16 || INDD_GUID.some((b, i) => bytes[i] !== b)) throw new Error(`${name} is not an InDesign document.`);
-  const need = [..."xmp:PageInfo"].map(c => c.charCodeAt(0)), alt = [..."xmp:Thumbnails"].map(c => c.charCodeAt(0)), utf8 = new TextDecoder();
-  let best = null;
+  const utf8 = new TextDecoder();
+  let best = null, last = 0;
   for (const [s, e] of xmpPackets(bytes)) {
-    if (bytesFind(bytes, need, s, e) < 0 && bytesFind(bytes, alt, s, e) < 0) continue;
     const p = inddPacket(utf8.decode(bytes.subarray(s, e)) + "<?xpacket end='r'?>"); if (!p) continue;
+    if (!p.pages.length) { if (p.own && /InDesign/.test(p.tool)) last = Math.max(last, p.date); continue; }
     p.rank = [+/InDesign/.test(p.tool), p.date, p.pages.length, e - s];
     const k = best ? p.rank.findIndex((v, i) => v !== best.rank[i]) : 0;
     if (k >= 0 && (!best || p.rank[k] > best.rank[k])) best = p;   /* prefer InDesign's own, then the latest save, then the most pages */
   }
-  if (!best) throw new Error(`${name} holds no page previews. In InDesign, turn on Preferences > File Handling > Always Save Preview Images with Documents, save the file, and try again.`);
+  const fix = "In InDesign, turn on Preferences > File Handling > Always Save Preview Images with Documents, save the file, and try again.";
+  if (!best) throw new Error(`${name} holds no page previews. ${fix}`);
+  if (last > best.date) throw new Error(`${name} was last saved without page previews; the ones inside are from an older version. ${fix}`);
   const doc = await PDFDocument.create();
   for (const p of best.pages) {
     let img; try { img = await doc.embedJpg(Uint8Array.from(atob(p.b64.replace(/\s+/g, "")), c => c.charCodeAt(0))); } catch { continue; }
@@ -2132,7 +2136,7 @@ tool({ id: "to-pdf", name: "TXT, HTML, CSV, EPUB, ZIP to PDF", cat: "conv", icon
     return out;
   } });
 alias("to-pdf", { id: "hwp-to-pdf", base: "to-pdf", name: "HWP to PDF", icon: "file", keys: "hwp hwpx hancom hangul 한글 한컴 korean", desc: "Convert Hancom Office .hwp and .hwpx documents to PDF. Korean text stays searchable.", accept: ["hwp", "hwpx"], note: TOPDF_NOTE + " Files with a password and distribution (read-only) documents cannot be read." });
-alias("to-pdf", { id: "indd-to-pdf", base: "to-pdf", name: "InDesign to PDF", icon: "image", keys: "indd indesign adobe preview", desc: "Make a PDF from the page previews saved inside an InDesign .indd file.", accept: ["indd"], note: "InDesign saves a small picture of each of the first pages inside the file (the first 2 unless changed in its settings). This makes a PDF of those pictures: low resolution and no selectable text. For a full-quality PDF, export from InDesign." });
+alias("to-pdf", { id: "indd-to-pdf", base: "to-pdf", name: "InDesign to PDF", icon: "image", keys: "indd indesign adobe preview", desc: "Make a PDF from the page previews saved inside an InDesign .indd file.", accept: ["indd"], options: TOOL["to-pdf"].options.filter(o => o.id === "join"), note: "InDesign saves a small picture of each of the first pages inside the file (the first 2 unless changed in its settings). This makes a PDF of those pictures: low resolution and no selectable text. Each page keeps the size set in InDesign. For a full-quality PDF, export from InDesign." });
 alias("to-pdf", { id: "word-to-pdf", base: "to-pdf", name: "Word to PDF", icon: "file", desc: "Convert .docx, .odt, .rtf or .txt documents to PDF.", accept: ["docx", "doc", "odt", "rtf", "txt"] });
 alias("to-pdf", { id: "excel-to-pdf", base: "to-pdf", name: "Excel to PDF", icon: "table", desc: "Convert .xlsx, .ods or .csv sheets to PDF tables.", accept: ["xlsx", "xls", "ods", "csv"], note: TOPDF_NOTE + " Dates stored as serial numbers show as numbers." });
 alias("to-pdf", { id: "ppt-to-pdf", base: "to-pdf", name: "PPT to PDF", icon: "slides", desc: "Convert .pptx or .odp slides to a PDF of their text.", accept: ["pptx", "ppt", "odp"], note: "Carries each slide's title and text only, one slide per page. Pictures, shapes and design are not carried over." });
