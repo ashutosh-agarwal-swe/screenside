@@ -24,32 +24,36 @@ const xmpKid = (el, name) => [...el.children].find(c => c.localName === name);
 const xmpProp = (el, name) => { const a = [...el.attributes].find(a => a.localName === name); return a ? a.value : xmpKid(el, name)?.textContent.trim(); };
 const xmpItems = el => { const list = el && [...el.children].find(c => /^(Seq|Alt|Bag)$/.test(c.localName)); return list ? [...list.children].map(li => xmpKid(li, "Description") || li) : []; };
 const INDD_UNIT = { Inches: 72, Millimeters: 72 / 25.4, Centimeters: 72 / 2.54, Picas: 12, Points: 1, Pixels: 1 };
-/* the page previews of one packet's own (top-level) description; placed files' metadata sits deeper, in xmpMM:Pantry */
+/* the page previews of one packet's own (top-level) description; placed files' metadata sits deeper, in xmpMM:Pantry.
+   A save without previews still gives its date, so older previews are not passed off as current. */
 function inddPacket(xml) {
   const rdf = xmlDoc(xml).getElementsByTagNameNS("*", "RDF")[0]; if (!rdf) return null;
-  for (const d of [...rdf.children].filter(c => c.localName === "Description")) {
+  const ds = [...rdf.children].filter(c => c.localName === "Description"), prop = k => ds.map(d => xmpProp(d, k)).find(Boolean) || "";
+  const tool = prop("CreatorTool"), date = Date.parse(prop("MetadataDate") || prop("ModifyDate")) || 0;
+  for (const d of ds) {
     const shots = xmpItems(xmpKid(d, "PageInfo")), thumbs = shots.length ? shots : xmpItems(xmpKid(d, "Thumbnails"));
     const pages = thumbs.map(t => ({ n: +xmpProp(t, "PageNumber") || 0, w: +xmpProp(t, "width") || 0, h: +xmpProp(t, "height") || 0, fmt: xmpProp(t, "format") || "JPEG", b64: xmpProp(t, "image") || "" }))
       .filter(p => /jpe?g/i.test(p.fmt) && p.b64).sort((a, b) => a.n - b.n);
     if (!pages.length) continue;
     const ms = xmpKid(d, "MaxPageSize"), u = ms && INDD_UNIT[xmpProp(ms, "unit")] || 0;
-    return { pages, tool: xmpProp(d, "CreatorTool") || "", date: Date.parse(xmpProp(d, "MetadataDate") || xmpProp(d, "ModifyDate") || "") || 0,
-      max: u ? [+xmpProp(ms, "w") * u, +xmpProp(ms, "h") * u] : null };
+    return { pages, tool, date, max: u ? [+xmpProp(ms, "w") * u, +xmpProp(ms, "h") * u] : null };
   }
-  return null;
+  return { pages: [], tool, date, own: /application\/x-indesign/.test(prop("format")) };
 }
 async function inddToPdf(bytes, name) {
   if (bytes.length < 16 || INDD_GUID.some((b, i) => bytes[i] !== b)) throw new Error(`${name} is not an InDesign document.`);
-  const need = [..."xmp:PageInfo"].map(c => c.charCodeAt(0)), alt = [..."xmp:Thumbnails"].map(c => c.charCodeAt(0)), utf8 = new TextDecoder();
-  let best = null;
+  const utf8 = new TextDecoder();
+  let best = null, last = 0;
   for (const [s, e] of xmpPackets(bytes)) {
-    if (bytesFind(bytes, need, s, e) < 0 && bytesFind(bytes, alt, s, e) < 0) continue;
     const p = inddPacket(utf8.decode(bytes.subarray(s, e)) + "<?xpacket end='r'?>"); if (!p) continue;
+    if (!p.pages.length) { if (p.own && /InDesign/.test(p.tool)) last = Math.max(last, p.date); continue; }
     p.rank = [+/InDesign/.test(p.tool), p.date, p.pages.length, e - s];
     const k = best ? p.rank.findIndex((v, i) => v !== best.rank[i]) : 0;
     if (k >= 0 && (!best || p.rank[k] > best.rank[k])) best = p;   /* prefer InDesign's own, then the latest save, then the most pages */
   }
-  if (!best) throw new Error(`${name} holds no page previews. In InDesign, turn on Preferences > File Handling > Always Save Preview Images with Documents, save the file, and try again.`);
+  const fix = "In InDesign, turn on Preferences > File Handling > Always Save Preview Images with Documents, save the file, and try again.";
+  if (!best) throw new Error(`${name} holds no page previews. ${fix}`);
+  if (last > best.date) throw new Error(`${name} was last saved without page previews; the ones inside are from an older version. ${fix}`);
   const doc = await PDFDocument.create();
   for (const p of best.pages) {
     let img; try { img = await doc.embedJpg(Uint8Array.from(atob(p.b64.replace(/\s+/g, "")), c => c.charCodeAt(0))); } catch { continue; }
