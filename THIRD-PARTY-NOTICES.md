@@ -1,6 +1,6 @@
 # Third-party notices
 
-Screenside bundles the libraries below inside `index.html`. All are unmodified except for one documented change to Tesseract.js, described further down. The same files are in `source/vendor/`. Each keeps its own licence; the full texts are in the `licenses/` folder.
+Screenside bundles the libraries below inside `index.html`. All are unmodified except for one documented change to Tesseract.js and the cut-down Korean font, both described further down. The same files are in `source/vendor/`. Each keeps its own licence; the full texts are in the `licenses/` folder.
 
 | Library | Version | Used for | Licence | Licence text |
 |---|---|---|---|---|
@@ -13,6 +13,8 @@ Screenside bundles the libraries below inside `index.html`. All are unmodified e
 | [pako](https://github.com/nodeca/pako), Vitaly Puzrin and Andrei Tuputcyn | 2.1.0 | Inflating compressed data inside TIFF and PSD files | MIT and Zlib | `licenses/pako-LICENSE.txt` |
 | [libheif](https://github.com/strukturag/libheif), struktur AG, built for browsers by [libheif-js](https://github.com/catdad-experiments/libheif-js) | libheif-js 1.23.5 (`libheif-wasm/libheif.js` and `libheif.wasm`) | Reading HEIC and HEIF photos | LGPL-3.0 | `licenses/libheif-LICENSE.txt` |
 | [Ghostscript](https://www.ghostscript.com/) (GhostPDL), Artifex Software, built for browsers by [ghostpdl-wasm](https://github.com/okathira/ghostpdl-wasm) | Ghostscript 10.06.0 (`@okathira/ghostpdl-wasm` 1.1.0, `dist/gs.js` and `dist/gs.wasm`) | Making PDF/A copies; its built-in sRGB colour profile is the one written into them | AGPL-3.0 | `licenses/ghostscript-LICENSE.txt` |
+| [fontkit](https://github.com/foliojs/fontkit), Devon Govett, in the [@pdf-lib/fontkit](https://github.com/Hopding/fontkit) build by Andrew Dillon | @pdf-lib/fontkit 1.1.1 (`dist/fontkit.umd.min.js`) | Putting the Korean font into PDFs made from HWP files | MIT | `licenses/fontkit-LICENSE.txt` |
+| [Noto Sans KR](https://github.com/notofonts/noto-cjk), Google | Google Fonts variable release, cut down as described below | Korean text in PDFs made from HWP files | SIL Open Font License 1.1 | `licenses/noto-sans-kr-OFL.txt` |
 
 PDF.js ships three image and colour decoders, which are bundled as well:
 
@@ -35,6 +37,14 @@ self.imgDecoders = { UTIF, readPsd };
 ```
 
 libheif is kept as its own unchanged files (`source/vendor/img/libheif.js` and `libheif.wasm`) so it can be swapped for another build of the same version, as the LGPL allows.
+
+### The Korean font
+
+`source/vendor/kr/NotoSansKR-Regular.ttf` and `NotoSansKR-Bold.ttf` are made from the Noto Sans KR variable font with fontTools: pinned to weight 400 and 700 (`fontTools.varLib.instancer`), then cut down with `pyftsubset` to Hangul syllables and jamo, Latin, kana, punctuation and common symbols, plus about 4,900 common Hanja in the regular weight only. Both are saved with their glyphs padded to 4 bytes (`font["glyf"].padding = 4`), because fontkit misreads glyphs that are not. The result is still licensed under the SIL Open Font License; nothing else is changed.
+
+### HWP
+
+The HWP reader was written by following Hancom's published format documents. Hancom asks for this line: 본 제품은 한글과컴퓨터의 한/글 문서 파일(.hwp) 공개 문서를 참고하여 개발하였습니다. (This product was developed with reference to the public HWP file format documents of Hancom Inc.)
 
 To get the original, unminified source of any library, install the listed version from npm or follow the link in the table.
 

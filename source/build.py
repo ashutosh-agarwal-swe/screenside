@@ -20,7 +20,7 @@ site = json.loads((here / "site.json").read_text(encoding="utf-8"))
 for key in ("kofi", "source"):
     assert site[key] == "" or site[key].startswith("https://"), f"site.json: {key} must be empty or an https:// link"
 
-PARTS = ["core.js", "toolview.js", "convert.js", "crypto.js", "tools.js", "tools2.js", "tools3.js", "pdfa.js", "compare.js", "ocr.js", "editor.js", "organize.js", "boot.js"]
+PARTS = ["core.js", "toolview.js", "convert.js", "hwp.js", "crypto.js", "tools.js", "tools2.js", "tools3.js", "pdfa.js", "compare.js", "ocr.js", "editor.js", "organize.js", "boot.js"]
 APP = "\n".join(f"/* ===== {p} ===== */\n" + (src / p).read_text(encoding="utf-8") for p in PARTS)
 APP = re.sub(r"/\*SITE\*/.*?/\*ENDSITE\*/", lambda m: json.dumps(site), APP, flags=re.S)
 HEAD = (src / "head.html").read_text(encoding="utf-8")
@@ -34,6 +34,7 @@ LIBS = {
     "wasm/jbig2.wasm": "lib:wasm/jbig2.wasm", "wasm/openjpeg.wasm": "lib:wasm/openjpeg.wasm", "wasm/qcms_bg.wasm": "lib:wasm/qcms_bg.wasm",
     "img/imgdec.min.js": "lib:./vendor/img/imgdec.min.js", "img/libheif.js": "lib:./vendor/img/libheif.js", "img/libheif.wasm": "lib:img/libheif.wasm",
     "gs/gs.js": "lib:gs/gs.js", "gs/gs.wasm": "lib:gs/gs.wasm",
+    "kr/fontkit.umd.min.js": "lib:kr/fontkit.js", "kr/NotoSansKR-Regular.ttf": "lib:kr/regular.ttf", "kr/NotoSansKR-Bold.ttf": "lib:kr/bold.ttf",
 }
 OCR_LIBS = {
     "ocr/tesseract.min.js": "lib:./vendor/ocr/tesseract.min.js", "ocr/worker.min.js": "lib:./vendor/ocr/worker.min.js",
@@ -59,7 +60,7 @@ def embed(libs):
         if f.endswith(".gz"):   # already compressed: packing it again would only grow it
             tags.append(f'<script type="application/octet-stream" id="{i}">{base64.b64encode(data).decode()}</script>')
         else:   # mtime=0 keeps the output identical on every machine
-            lazy = " data-lazy" if f.startswith("gs/") else ""   # large and rarely used: unpacked only when first needed
+            lazy = " data-lazy" if f.startswith(("gs/", "kr/")) else ""   # large and rarely used: unpacked only when first needed
             tags.append(f'<script type="application/octet-stream" id="{i}" data-gz{lazy}>{base64.b64encode(gzip.compress(data, 9, mtime=0)).decode()}</script>')
     return "\n".join(tags)
 
