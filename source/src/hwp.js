@@ -11,15 +11,16 @@ function cfbStreams(u8) {
   const dv = new DataView(u8.buffer, u8.byteOffset, u8.byteLength), u32 = o => dv.getUint32(o, true);
   const ss = 1 << dv.getUint16(0x1e, true), ms = 1 << dv.getUint16(0x20, true);
   if (ss !== 512 && ss !== 4096) throw new Error("bad sector size");
-  const sec = n => u8.subarray((n + 1) * ss, (n + 2) * ss);
+  const sec = n => u8.subarray((n + 1) * ss, (n + 2) * ss), nsec = Math.ceil(u8.length / ss);   /* no list or chain can be longer than the file has sectors */
   const table = secs => { const t = new Uint32Array(secs.length * ss / 4); secs.forEach((s, i) => { const b = sec(s), v = new DataView(b.buffer, b.byteOffset, b.length); for (let k = 0; k + 4 <= b.length; k += 4) t[i * ss / 4 + k / 4] = v.getUint32(k, true); }); return t; };
   const fatSecs = [];
   for (let i = 0; i < 109; i++) { const s = u32(0x4c + i * 4); if (s < FREESECT) fatSecs.push(s); }
-  for (let d = u32(0x44), k = 0; d < FREESECT && k < u32(0x48) && k < 1e5; k++) {
+  for (let d = u32(0x44), k = 0; d < FREESECT && k < u32(0x48) && k < nsec && fatSecs.length < nsec; k++) {
     const t = table([d]); for (let i = 0; i < ss / 4 - 1; i++) if (t[i] < FREESECT) fatSecs.push(t[i]); d = t[ss / 4 - 1];
   }
+  fatSecs.length = Math.min(fatSecs.length, nsec);
   const fat = table(fatSecs);
-  const chain = (start, next) => { const out = []; for (let s = start; s < FREESECT && s < next.length && out.length < next.length; s = next[s]) out.push(s); return out; };
+  const chain = (start, next, max = nsec) => { const out = []; for (let s = start; s < FREESECT && s < next.length && out.length < max; s = next[s]) out.push(s); return out; };
   const read = (start, size) => { const out = new Uint8Array(size); let o = 0; for (const s of chain(start, fat)) { if (o >= size) break; const b = sec(s).subarray(0, size - o); out.set(b, o); o += b.length; } return out; };
   const dirSecs = chain(u32(0x30), fat), dir = new Uint8Array(dirSecs.length * ss); dirSecs.forEach((s, i) => dir.set(sec(s), i * ss));
   const dd = new DataView(dir.buffer), ents = [];
@@ -30,7 +31,7 @@ function cfbStreams(u8) {
   const root = ents[0]; if (!root || root.type !== 5 || root.size > u8.length) throw new Error("no root");
   const cutoff = u32(0x38) || 4096, minifat = table(chain(u32(0x3c), fat));
   let mini = null;
-  const readMini = (start, size) => { mini ||= read(root.start, root.size); const out = new Uint8Array(size); let o = 0; for (const s of chain(start, minifat)) { if (o >= size) break; const b = mini.subarray(s * ms, s * ms + Math.min(ms, size - o)); out.set(b, o); o += b.length; } return out; };
+  const readMini = (start, size) => { mini ||= read(root.start, root.size); const out = new Uint8Array(size); let o = 0; for (const s of chain(start, minifat, u8.length / ms)) { if (o >= size) break; const b = mini.subarray(s * ms, s * ms + Math.min(ms, size - o)); out.set(b, o); o += b.length; } return out; };
   const streams = new Map(), seen = new Set(), stack = [[root.c, ""]];
   while (stack.length) {
     const [i, path] = stack.pop(), e = ents[i];
