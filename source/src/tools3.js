@@ -212,6 +212,30 @@ tool({ id: "stamp", name: "Stamp Pages", cat: "edit", icon: "text",
     return { files: [one(f, "-stamped", await doc.save())], note: `Stamped ${idx.length} page${idx.length === 1 ? "" : "s"}` };
   } });
 
+tool({ id: "header-footer", name: "Header and Footer", cat: "edit", icon: "text",
+  desc: "Print a line of text at the top and bottom of each page: file name, date, page numbers or anything else.",
+  accept: ["pdf"], verb: "Add header and footer",
+  options: [...["tl", "tc", "tr", "bl", "bc", "br"].map(k => ({ id: k, label: (k[0] === "t" ? "Header, " : "Footer, ") + { l: "left", c: "centre", r: "right" }[k[1]], type: "text", default: { tl: "{file}", tr: "{date}", bc: "Page {n} of {total}" }[k] || "" })),
+    { type: "info", label: "{n} becomes the page number, {total} the last number, {date} today's date and {file} the file name.", wide: true },
+    { id: "start", label: "First number", type: "number", default: 1 },
+    { id: "size", label: "Text size", type: "select", default: "9", choices: [["8", "Small"], ["9", "Normal"], ["12", "Large"]] },
+    { ...optPages("Pages"), hint: "Numbering starts on the first page you list. Empty means all pages." }],
+  async run({ files: [f], opts: o }) {
+    const slots = ["tl", "tc", "tr", "bl", "bc", "br"].map(k => [k, cleanText(o[k]).trim()]).filter(([, v]) => v);
+    if (!slots.length) throw new Error("Write the text for at least one of the six places first.");
+    const doc = await freshDoc(f), font = await doc.embedFont(StandardFonts.Helvetica), idx = parseRanges(o.pages, f.pages), size = +o.size, m = 28;
+    const start = Math.floor(o.start) || 1, last = start + idx.length - 1, d = new Date();
+    const date = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+    for (const [k, pi] of idx.entries()) {
+      const page = doc.getPage(pi);
+      for (const [pos, tpl] of slots) {
+        const text = tpl.replaceAll("{n}", String(start + k)).replaceAll("{total}", String(last)).replaceAll("{date}", date).replaceAll("{file}", baseName(f.name)), w = textWidth(font, text, size);
+        await inView(page, v => drawTextSmart(page, doc, font, text, { x: pos[1] === "l" ? m : pos[1] === "r" ? v.W - m - w : (v.W - w) / 2, y: pos[0] === "t" ? v.H - m * 0.8 - size * 0.7 : m * 0.8, size, color: "#1f1f24" }));
+      }
+    }
+    return { files: [one(f, "-header-footer", await doc.save())], note: `Added to ${idx.length} page${idx.length === 1 ? "" : "s"}` };
+  } });
+
 /* ---------- repair a damaged file ---------- */
 tool({ id: "repair", name: "Repair PDF", cat: "conv", icon: "check",
   desc: "Re-save a PDF that opens with errors or whose last change never finished writing.",
@@ -269,4 +293,62 @@ tool({ id: "deskew", name: "Straighten a Scan", cat: "conv", icon: "rotL",
     }
     const list = fixed.length <= 8 ? fixed.map(([p, d]) => `p${p} by ${Math.abs(d).toFixed(2)}°${d > 0 ? " right" : " left"}`).join(", ") : `${fixed.length} pages`;
     return { files: [one(f, "-straightened", await out.save())], note: fixed.length ? `Straightened ${list}` : "No tilt found — pages already look straight" };
+  } });
+
+/* ---------- file inspector: what a PDF is made of ---------- */
+const PAPER_NAMES = [["A3", 842, 1191], ["A4", 595, 842], ["A5", 420, 595], ["Letter", 612, 792], ["Legal", 612, 1008], ["Tabloid", 792, 1224]];
+const paperName = (w, h) => { const [a, b] = [Math.min(w, h), Math.max(w, h)], p = PAPER_NAMES.find(([, x, y]) => Math.abs(a - x) < 3 && Math.abs(b - y) < 3); return (p ? p[0] : `${Math.round(a / 72 * 25.4)} × ${Math.round(b / 72 * 25.4)} mm`) + (w > h + 1 ? ", landscape" : w < h - 1 ? ", portrait" : ""); };
+async function describePdf(bytes, progress) {
+  const doc = repairStreams(await PDFDocument.load(bytes, { updateMetadata: false })), ctx = doc.context, N = PDFName.of, nm = v => v?.decodeText?.() ?? v?.asString?.()?.replace(/^\//, "") ?? "";
+  const head = new TextDecoder("latin1").decode(bytes.subarray(0, 1024)), ver = /%PDF-(\d\.\d)/.exec(head)?.[1] || "unknown", catVer = nm(doc.catalog.lookup(N("Version")));
+  const sizes = new Map(); let rotated = 0;
+  for (const pg of doc.getPages()) { const { width, height } = pg.getSize(), r = pg.getRotation().angle % 180, k = r ? paperName(height, width) : paperName(width, height); sizes.set(k, (sizes.get(k) || 0) + 1); if (pg.getRotation().angle % 360) rotated++; }
+  const fonts = new Map(), images = { n: 0, bytes: 0, kinds: new Map() }, bytesBy = { pictures: 0, fonts: 0, other: 0 };
+  const fontFile = d => d instanceof PDFDict && ["FontFile", "FontFile2", "FontFile3"].some(k => d.has(N(k)));
+  for (const [, obj] of ctx.enumerateIndirectObjects()) {
+    const dict = obj instanceof PL.PDFStream ? obj.dict : obj, len = obj instanceof PDFRawStream ? obj.contents.length : 0;
+    if (!(dict instanceof PDFDict)) continue;
+    const type = nm(dict.lookup(N("Type"))), sub = nm(dict.lookup(N("Subtype")));
+    if (obj instanceof PL.PDFStream) {
+      if (sub === "Image") { images.n++; images.bytes += len; bytesBy.pictures += len; const f = dict.lookup(N("Filter")), fl = f instanceof PDFArray ? nm(f.lookup(f.size() - 1)) : nm(f); const k = { DCTDecode: "JPEG", JPXDecode: "JPEG 2000", JBIG2Decode: "JBIG2", CCITTFaxDecode: "Fax", FlateDecode: "Lossless" }[fl] || fl || "Uncompressed"; images.kinds.set(k, (images.kinds.get(k) || 0) + 1); }
+      else if (dict.has(N("Length1")) || dict.has(N("Length2")) || sub === "Type1C" || sub === "CIDFontType0C" || sub === "OpenType") bytesBy.fonts += len;
+      else bytesBy.other += len;
+    }
+    if (type === "Font" && sub !== "CIDFontType0" && sub !== "CIDFontType2") {
+      const base = nm(dict.lookup(N("BaseFont"))) || "(unnamed)", desc = sub === "Type0" ? dict.lookup(N("DescendantFonts"))?.lookup?.(0)?.lookup?.(N("FontDescriptor")) : dict.lookup(N("FontDescriptor"));
+      const emb = sub === "Type3" || fontFile(desc), clean = base.replace(/^[A-Z]{6}\+/, "");
+      const key = clean + " · " + sub; fonts.set(key, { name: clean, sub, emb: (fonts.get(key)?.emb || false) || emb, subset: /^[A-Z]{6}\+/.test(base) });
+    }
+  }
+  const files = [], names = doc.catalog.lookup(N("Names")), tree = names instanceof PDFDict ? names.lookup(N("EmbeddedFiles")) : null;
+  const addSpec = fs => { if (!(fs instanceof PDFDict)) return; const st = fs.lookup(N("EF"))?.lookup?.(N("F")); if (!(st instanceof PL.PDFStream)) return; let data; try { data = PL.decodePDFRawStream(st).decode(); } catch { return; } const n = (fs.lookup(N("UF")) ?? fs.lookup(N("F")))?.decodeText?.() || "attachment"; files.push({ name: n.split(/[\\/]/).pop(), data }); };
+  if (tree instanceof PDFDict) (function walk(node, depth) { const kv = node.lookup(N("Names")); if (kv instanceof PDFArray) for (let i = 1; i < kv.size(); i += 2) addSpec(kv.lookup(i)); const kids = node.lookup(N("Kids")); if (kids instanceof PDFArray && depth < 32) for (let i = 0; i < kids.size(); i++) walk(kids.lookup(i), depth + 1); })(tree, 0);
+  const annots = new Map();
+  for (const pg of doc.getPages()) { const a = pg.node.lookup(N("Annots")); if (a instanceof PDFArray) for (let i = 0; i < a.size(); i++) { const d = a.lookup(i); if (!(d instanceof PDFDict)) continue; const s = nm(d.lookup(N("Subtype"))); if (s === "FileAttachment") addSpec(d.lookup(N("FS"))); if (s !== "Popup") annots.set(s, (annots.get(s) || 0) + 1); } }
+  let words = 0, chars = 0;
+  try { const js = await openJs(bytes); for (let i = 1; i <= js.numPages; i++) { progress?.(`Reading text, page ${i}…`); const t = (await (await js.getPage(i)).getTextContent()).items.map(x => x.str + (x.hasEOL ? "\n" : "")).join(""); chars += t.replace(/\s/g, "").length; words += (t.match(/[\p{L}\p{N}][\p{L}\p{N}'’-]*/gu) || []).length; } js.destroy(); } catch {}
+  const mark = doc.catalog.lookup(N("MarkInfo")), tagged = doc.catalog.has(N("StructTreeRoot")) || (mark instanceof PDFDict && mark.lookup(N("Marked"))?.asBoolean?.());
+  const linear = /\/Linearized\s/.test(new TextDecoder("latin1").decode(bytes.subarray(0, 2048)));
+  const outline = doc.catalog.lookup(N("Outlines")), bookmarks = outline instanceof PDFDict ? outline.lookup(N("Count"))?.asNumber?.() ?? 0 : 0;
+  let fields = 0; try { fields = doc.getForm().getFields().length; } catch {}
+  const pct = n => bytes.length ? ` (${Math.round(n / bytes.length * 100)}%)` : "";
+  const sections = [
+    ["File", [`Size: ${fmtSize(bytes.length)}`, `PDF version: ${catVer && catVer > ver ? catVer : ver}`, `Pages: ${doc.getPageCount()}`, `Words: ${words.toLocaleString()} · characters without spaces: ${chars.toLocaleString()}`, `Tagged for screen readers: ${tagged ? "yes" : "no"}`, `Fast web view: ${linear ? "yes" : "no"}`, `Bookmarks: ${Math.abs(bookmarks)}`, `Form fields: ${fields}`, `Layers: ${doc.catalog.has(N("OCProperties")) ? "yes" : "no"}`]],
+    ["Page sizes", [...sizes].map(([k, n]) => `${k}: ${n} page${n === 1 ? "" : "s"}`).concat(rotated ? [`${rotated} page${rotated === 1 ? " is" : "s are"} turned by a rotation setting`] : [])],
+    ["What takes up the space", [images.n ? `Pictures: ${fmtSize(bytesBy.pictures)}${pct(bytesBy.pictures)}` : "Pictures: none", bytesBy.fonts ? `Embedded fonts: ${fmtSize(bytesBy.fonts)}${pct(bytesBy.fonts)}` : "Embedded fonts: none", `Page content and everything else: ${fmtSize(Math.max(0, bytes.length - bytesBy.pictures - bytesBy.fonts))}${pct(Math.max(0, bytes.length - bytesBy.pictures - bytesBy.fonts))}`]],
+    ["Pictures", images.n ? [`${images.n} picture${images.n === 1 ? "" : "s"}, ${fmtSize(images.bytes)}`, ...[...images.kinds].map(([k, n]) => `${k}: ${n}`)] : []],
+    ["Fonts", [...fonts.values()].sort((a, b) => a.name.localeCompare(b.name)).map(x => `${x.name} (${x.sub}) · ${x.emb ? (x.subset ? "embedded, only the letters used" : "embedded") : "not embedded: the reader substitutes a font"}`)],
+    ["Comments and markup", [...annots].map(([k, n]) => `${k}: ${n}`)],
+    ["Attached files", files.map(x => `${x.name} (${fmtSize(x.data.length)})`)],
+  ];
+  return { sections, files };
+}
+tool({ id: "file-inspector", name: "PDF File Inspector", cat: "edit", icon: "zoom",
+  desc: "See what a PDF is made of: version, page sizes, fonts, pictures, word count, what makes it large, and any attached files.",
+  note: "A report only: the file is not changed. Attached files are offered for download.", accept: ["pdf"], verb: "Inspect",
+  async run({ files: [f], progress }) {
+    let r; try { r = await describePdf(f.bytes, progress); } catch (e) { throw pdfError(e); }
+    const el = h("div", {}, r.sections.map(([title, items]) => h("div", { class: "chk" }, h("h4", {}, title), items.length ? h("ul", {}, items.slice(0, 80).map(i => h("li", {}, i)), items.length > 80 && h("li", {}, `and ${items.length - 80} more, listed in the report file`)) : h("p", {}, "None"))));
+    const report = [`File report for ${f.name}`, "Made on this device by Screenside. The file itself was not changed.", ""].concat(r.sections.flatMap(([t, items]) => [t + ":", ...(items.length ? items.map(i => "  - " + i) : ["  None"]), ""])).join("\n");
+    return { files: [one(f, "-file-report", report, "txt"), ...r.files], note: `${f.pages} page${f.pages === 1 ? "" : "s"}${r.files.length ? `, ${r.files.length} attached file${r.files.length === 1 ? "" : "s"}` : ""}`, el };
   } });
