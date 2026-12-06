@@ -15,6 +15,7 @@ Screenside bundles the libraries below inside `index.html`. All are unmodified e
 | [Ghostscript](https://www.ghostscript.com/) (GhostPDL), Artifex Software, built for browsers by [ghostpdl-wasm](https://github.com/okathira/ghostpdl-wasm) | Ghostscript 10.06.0 (`@okathira/ghostpdl-wasm` 1.1.0, `dist/gs.js` and `dist/gs.wasm`) | Making PDF/A copies; its built-in sRGB colour profile is the one written into them | AGPL-3.0 | `licenses/ghostscript-LICENSE.txt` |
 | [fontkit](https://github.com/foliojs/fontkit), Devon Govett, in the [@pdf-lib/fontkit](https://github.com/Hopding/fontkit) build by Andrew Dillon | @pdf-lib/fontkit 1.1.1 (`dist/fontkit.umd.min.js`) | Putting the Korean font into PDFs made from HWP files | MIT | `licenses/fontkit-LICENSE.txt` |
 | [Noto Sans KR](https://github.com/notofonts/noto-cjk), Google | Google Fonts variable release, cut down as described below | Korean text in PDFs made from HWP files | SIL Open Font License 1.1 | `licenses/noto-sans-kr-OFL.txt` |
+| [QR Code Generator](https://github.com/kazuhikoarase/qrcode-generator) (`qrcode-generator`), Kazuhiko Arase | 1.4.4 (`qrcode.js`) | Making QR codes | MIT | `licenses/qrcode-generator-LICENSE.txt` |
 
 PDF.js ships three image and colour decoders, which are bundled as well:
 
