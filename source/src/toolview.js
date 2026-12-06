@@ -1,9 +1,9 @@
 /* ---------- tool registry and the generic tool bench ---------- */
 const TOOLS = [], TOOL = {};
-const CATS = { org: ["Organize", "--c-org"], conv: ["Compress and convert", "--c-conv"], edit: ["View and edit", "--c-edit"], sec: ["Sign and protect", "--c-sec"] };
+const CATS = { org: ["Organize", "--c-org"], conv: ["Compress and convert", "--c-conv"], edit: ["View and edit", "--c-edit"], sec: ["Sign and protect", "--c-sec"], img: ["Images", "--c-img"], text: ["Text", "--c-text"], dev: ["Developer", "--c-dev"] };
 function tool(def) { TOOLS.push(def); TOOL[def.id] = def; return def; }
 const alias = (base, over) => tool({ ...TOOL[base], ...over });
-const MIME = { pdf: "application/pdf", png: "image/png", jpg: "image/jpeg", zip: "application/zip", txt: "text/plain", csv: "text/csv",
+const MIME = { pdf: "application/pdf", png: "image/png", jpg: "image/jpeg", zip: "application/zip", txt: "text/plain", csv: "text/csv", webp: "image/webp", ico: "image/x-icon", svg: "image/svg+xml", json: "application/json",
   docx: "application/vnd.openxmlformats-officedocument.wordprocessingml.document", xlsx: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
   pptx: "application/vnd.openxmlformats-officedocument.presentationml.presentation" };
 const accepts = (t, kind) => t.accept.includes("*") || t.accept.includes(kind);
@@ -79,6 +79,7 @@ function drawBench() {
   const t = TV.t, B = $("bench"); B.style.setProperty("--c", `var(${CATS[t.cat][1]})`);
   const kids = [h("div", {}, h("a", { class: "crumb", href: "#home", html: ic("back") + " All tools" })),
     h("div", { class: "thead" }, h("h1", {}, t.name), h("p", {}, t.desc), t.note && h("p", { class: "note" }, t.note))];
+  if (t.page) { B.replaceChildren(...kids, ...t.page(TV)); return; }
   if (!TV.files.length) {
     kids.push(h("div", { class: "drop" }, h("div", { class: "runrow", style: { justifyContent: "center" } }, t.camera && h("button", { class: "btn primary big", html: ic("scan") + "Take a photo", onclick: () => pickFiles(true) }),
         h("button", { class: "btn big" + (t.camera ? "" : " primary"), html: ic("plus") + (t.multi ? "Choose files" : "Choose file"), onclick: () => pickFiles() })),
@@ -144,7 +145,7 @@ function buildHome() {
   const mail = SITE.mail[0] && SITE.mail[1] ? SITE.mail.join("@") : "";
   const ext = { target: "_blank", rel: "noopener noreferrer" };
   $("home").replaceChildren(
-    h("div", { class: "hero" }, h("div", {}, h("h1", {}, "Screenside"), h("p", {}, TOOLS.length + " tools to help you with PDFs")),
+    h("div", { class: "hero" }, h("div", {}, h("h1", {}, "Screenside"), h("p", {}, TOOLS.length + " tools for PDFs, pictures, text and code")),
       h("input", { class: "search", id: "search", type: "search", placeholder: "Find a tool", "aria-label": "Find a tool", oninput: e => drawHome(e.target.value) })),
     h("div", { class: "shield", html: ic("lock") }, h("div", {}, h("b", {}, PUBLIC_BUILD ? "Your files cannot leave this device" : "Your files stay on this device"),
       h("span", {}, PUBLIC_BUILD ? "This page has no server, no account, no tracking and no storage. Its security policy blocks every outgoing connection, so even a faulty tool could not send a file anywhere. Close the tab and everything is gone."
