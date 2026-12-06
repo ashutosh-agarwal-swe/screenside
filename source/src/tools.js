@@ -217,7 +217,7 @@ tool({ id: "scan", name: "PDF Scanner", cat: "conv", icon: "scan", desc: "Photog
   } });
 const TOPDF_NOTE = "Rebuilds text, headings, lists and tables on clean pages. Pictures, fonts, colours and exact layout are not carried over.";
 tool({ id: "to-pdf", name: "TXT, HTML, CSV, EPUB, ZIP to PDF", cat: "conv", icon: "file", desc: "Also takes RTF, ODT, ODS, ODP and the preview inside Apple Pages, Numbers and Keynote files. A ZIP becomes one PDF.", note: TOPDF_NOTE,
-  accept: ["txt", "md", "rtf", "html", "htm", "csv", "tsv", "epub", "zip", "odt", "ods", "odp", "docx", "xlsx", "pptx", "pages", "numbers", "key"], multi: true, verb: "Convert to PDF",
+  accept: ["txt", "md", "rtf", "html", "htm", "csv", "tsv", "epub", "zip", "odt", "ods", "odp", "docx", "xlsx", "pptx", "hwp", "hwpx", "pages", "numbers", "key"], multi: true, verb: "Convert to PDF",
   options: [{ id: "size", label: "Page size", type: "select", default: "a4", choices: [["a4", "A4"], ["letter", "US Letter"]] }, { id: "fs", label: "Text size", type: "select", default: "11", choices: [["9", "Small"], ["11", "Normal"], ["13", "Large"]] },
     { id: "join", label: "Combine everything into one PDF", type: "check", default: false, show: (o, tv) => tv.files.length > 1 }],
   async run({ files, opts: o, progress }) {
@@ -226,6 +226,7 @@ tool({ id: "to-pdf", name: "TXT, HTML, CSV, EPUB, ZIP to PDF", cat: "conv", icon
     if (o.join && out.length > 1) { const all = await PDFDocument.create(); for (const x of out) { const d = await PDFDocument.load(x.data); for (const p of await all.copyPages(d, d.getPageIndices())) all.addPage(p); } return [{ name: "combined.pdf", data: await all.save() }]; }
     return out;
   } });
+alias("to-pdf", { id: "hwp-to-pdf", base: "to-pdf", name: "HWP to PDF", icon: "file", keys: "hwp hwpx hancom hangul 한글 한컴 korean", desc: "Convert Hancom Office .hwp and .hwpx documents to PDF. Korean text stays searchable.", accept: ["hwp", "hwpx"], note: TOPDF_NOTE + " Files with a password and distribution (read-only) documents cannot be read." });
 alias("to-pdf", { id: "word-to-pdf", base: "to-pdf", name: "Word to PDF", icon: "file", desc: "Convert .docx, .odt, .rtf or .txt documents to PDF.", accept: ["docx", "doc", "odt", "rtf", "txt"] });
 alias("to-pdf", { id: "excel-to-pdf", base: "to-pdf", name: "Excel to PDF", icon: "table", desc: "Convert .xlsx, .ods or .csv sheets to PDF tables.", accept: ["xlsx", "xls", "ods", "csv"], note: TOPDF_NOTE + " Dates stored as serial numbers show as numbers." });
 alias("to-pdf", { id: "ppt-to-pdf", base: "to-pdf", name: "PPT to PDF", icon: "slides", desc: "Convert .pptx or .odp slides to a PDF of their text.", accept: ["pptx", "ppt", "odp"], note: "Carries each slide's title and text only, one slide per page. Pictures, shapes and design are not carried over." });
