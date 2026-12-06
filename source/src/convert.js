@@ -437,6 +437,7 @@ async function anyToPdf(name, bytes, o = {}, budget = { bytes: ZIP_MAX_BYTES, en
   if (ext === "pdf") return bytes;
   if (IMG_EXT.test(ext)) return await imageToPdf(file());
   if (/^(doc|xls|ppt)$/.test(ext)) throw new Error(`${name}: old binary Office files cannot be read here. Save it as .${ext}x first.`);
+  if (ext === "indd") return await inddToPdf(bytes, name);
   if (/^(pages|numbers|key)$/.test(ext)) {
     let zip; try { zip = await JSZip.loadAsync(bytes); } catch { throw new Error(`${name} could not be opened. The file may be damaged.`); } guardZip(zip, name, budget);
     const pv = Object.keys(zip.files).find(n => /(^|\/)QuickLook\/Preview\.pdf$/i.test(n)); if (pv) return await zip.files[pv].async("uint8array");
