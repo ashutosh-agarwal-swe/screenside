@@ -208,6 +208,10 @@ async function hwpxBlocks(zip, name) {
   if (!secs.length) throw new Error(`${name} holds no document text. The file may be damaged.`);
   const out = [];
   const st = { del: false };
-  for (const s of secs) { const doc = await read(s); for (const p of kidsLocal(doc.documentElement, "p")) hwpxPara(p, out, cs, st); }
+  for (const s of secs) {
+    const doc = await read(s);
+    if (!doc.documentElement || doc.getElementsByTagName("parsererror").length) throw new Error(`${name} could not be opened. Part of it is damaged.`);
+    for (const p of kidsLocal(doc.documentElement, "p")) hwpxPara(p, out, cs, st);
+  }
   return hwpHeadings(out);
 }
