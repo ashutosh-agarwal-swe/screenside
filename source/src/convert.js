@@ -96,18 +96,25 @@ function linesToRows(lines) {
   });
 }
 
+async function krFonts(doc) {
+  const [, reg, bold] = await Promise.all([lazyBytes("kr/fontkit.js"), lazyBytes("kr/regular.ttf"), lazyBytes("kr/bold.ttf")]);
+  await loadScript("kr/fontkit.js"); doc.registerFontkit(self.fontkit);
+  const r = await doc.embedFont(reg, { subset: true }), b = await doc.embedFont(bold, { subset: true });
+  return { r, b, i: r, bi: b, m: r };
+}
 /* ---------- blocks -> PDF: a small text layout engine ----------
    block: { type: "h"|"p"|"li"|"table"|"break", level, ordered, n, runs: [{ text, b, i, m }], rows } */
-async function blocksToPdf(blocks, { size = "a4", land = false, margin = 56, fs = 11 } = {}) {
+async function blocksToPdf(blocks, { size = "a4", land = false, margin = 56, fs = 11, kr = false } = {}) {
   const doc = await PDFDocument.create();
-  const F = { r: await doc.embedFont(StandardFonts.Helvetica), b: await doc.embedFont(StandardFonts.HelveticaBold), i: await doc.embedFont(StandardFonts.HelveticaOblique),
+  /* Korean text: the bundled Noto Sans KR, subset to the characters used; the bold face has no Hanja, so those fall back to regular */
+  const F = kr ? await krFonts(doc) : { r: await doc.embedFont(StandardFonts.Helvetica), b: await doc.embedFont(StandardFonts.HelveticaBold), i: await doc.embedFont(StandardFonts.HelveticaOblique),
     bi: await doc.embedFont(StandardFonts.HelveticaBoldOblique), m: await doc.embedFont(StandardFonts.Courier) };
   let [PW, PH] = size === "letter" ? [612, 792] : [595.28, 841.89]; if (land) [PW, PH] = [PH, PW];
   const CW = PW - 2 * margin; let page, y, dirty = false;
   const newPage = () => { page = doc.addPage([PW, PH]); y = PH - margin; dirty = false; };
   newPage();
-  const fontOf = st => st.m ? F.m : F[(st.b ? "b" : "") + (st.i ? "i" : "") || "r"];
-  const measure = (t, st, sz) => textWidth(fontOf(st), t, sz, st);
+  const fontOf = (st, t) => { const f = st.m ? F.m : F[(st.b ? "b" : "") + (st.i ? "i" : "") || "r"]; return kr && t && f !== F.r && !canEncode(f, t) ? F.r : f; };
+  const measure = (t, st, sz) => textWidth(fontOf(st, t), t, sz, st);
   /* how many of the characters ch[i..] fit in width (at least 1): gallop then bisect, so only O(k log k) work for a k-char line */
   function fitCount(ch, i, r, sz, width) {
     const n = ch.length - i, wd = k => measure(ch.slice(i, i + k).join(""), r, sz);
@@ -145,11 +152,11 @@ async function blocksToPdf(blocks, { size = "a4", land = false, margin = 56, fs 
     }
     const groups = [];
     for (const s of segs) {
-      const g = groups[groups.length - 1], f = fontOf(s.st);
-      if (g && g.st === s.st && g.enc && canEncode(f, s.t) && Math.abs(g.x + g.w + F.r.widthOfTextAtSize(" ", sz) - s.x) < 0.01) { g.t += " " + s.t; g.w = s.x + s.w - g.x; }
-      else groups.push({ t: s.t, st: s.st, x: s.x, w: s.w, enc: canEncode(f, s.t) });
+      const g = groups[groups.length - 1], f = fontOf(s.st, s.t);
+      if (g && g.st === s.st && g.f === f && g.enc && canEncode(f, s.t) && Math.abs(g.x + g.w + F.r.widthOfTextAtSize(" ", sz) - s.x) < 0.01) { g.t += " " + s.t; g.w = s.x + s.w - g.x; }
+      else groups.push({ t: s.t, st: s.st, f, x: s.x, w: s.w, enc: canEncode(f, s.t) });
     }
-    for (const g of groups) await drawTextSmart(page, doc, fontOf(g.st), g.t, { x: x0 + g.x, y: yb, size: sz, st: g.st });
+    for (const g of groups) await drawTextSmart(page, doc, g.f, g.t, { x: x0 + g.x, y: yb, size: sz, st: g.st });
     dirty = true;
   }
   async function para(runs, { sz = fs, indent = 0, before = 0, after = fs * 0.55, lead = 1.38, bullet, keep = 1 } = {}) {
@@ -423,13 +430,14 @@ function guardZip(zip, name, budget) {
   }
   return zip;
 }
-const TOPDF_EXT = ["docx", "odt", "rtf", "txt", "md", "csv", "tsv", "html", "htm", "xlsx", "ods", "pptx", "odp", "epub", "zip"];
+const TOPDF_EXT = ["docx", "hwpx", "odt", "rtf", "txt", "md", "csv", "tsv", "html", "htm", "xlsx", "ods", "pptx", "odp", "epub", "zip"];
 /* any supported file -> PDF bytes */
 async function anyToPdf(name, bytes, o = {}, budget = { bytes: ZIP_MAX_BYTES, entries: ZIP_MAX_ENTRIES }) {
   const ext = extOf(name), file = () => new File([bytes], name);
   if (ext === "pdf") return bytes;
   if (IMG_EXT.test(ext)) return await imageToPdf(file());
   if (/^(doc|xls|ppt)$/.test(ext)) throw new Error(`${name}: old binary Office files cannot be read here. Save it as .${ext}x first.`);
+  if (ext === "indd") return await inddToPdf(bytes, name);
   if (/^(pages|numbers|key)$/.test(ext)) {
     let zip; try { zip = await JSZip.loadAsync(bytes); } catch { throw new Error(`${name} could not be opened. The file may be damaged.`); } guardZip(zip, name, budget);
     const pv = Object.keys(zip.files).find(n => /(^|\/)QuickLook\/Preview\.pdf$/i.test(n)); if (pv) return await zip.files[pv].async("uint8array");
@@ -437,15 +445,16 @@ async function anyToPdf(name, bytes, o = {}, budget = { bytes: ZIP_MAX_BYTES, en
     if (jp) return await imageToPdf(new File([await zip.files[jp].async("uint8array")], "preview.jpg", { type: "image/jpeg" }));
     throw new Error(`${name} holds no preview to convert. Export it to PDF from its own app.`);
   }
-  if (ext === "hwp") throw new Error(`${name}: HWP files have no browser-side reader. Export it to PDF from its own app.`);
   let blocks, land = o.land;
-  if (ext === "txt" || ext === "md") blocks = txtBlocks(decodeText(bytes));
+  if (ext === "hwp") blocks = await hwpBlocks(bytes, name);
+  else if (ext === "txt" || ext === "md") blocks = txtBlocks(decodeText(bytes));
   else if (ext === "csv" || ext === "tsv") { blocks = [{ type: "table", rows: parseCsv(decodeText(bytes)) }]; land ??= blocks[0].rows[0]?.length > 6; }
   else if (ext === "html" || ext === "htm") blocks = domToBlocks(new DOMParser().parseFromString(decodeText(bytes), "text/html").body);
   else if (ext === "rtf") blocks = txtBlocks(rtfText(new TextDecoder("latin1").decode(bytes))).map(b => ({ ...b, tight: false }));
   else if (TOPDF_EXT.includes(ext)) {
     let zip; try { zip = await JSZip.loadAsync(bytes); } catch { throw new Error(`${name} could not be opened. The file may be damaged.`); } guardZip(zip, name, budget);
     if (ext === "docx") blocks = await docxBlocks(zip);
+    else if (ext === "hwpx") blocks = await hwpxBlocks(zip, name);
     else if (ext === "xlsx") { blocks = await xlsxBlocks(zip); land ??= true; }
     else if (ext === "pptx") { blocks = await pptxBlocks(zip); land ??= true; }
     else if (ext === "epub") blocks = await epubBlocks(zip);
@@ -462,5 +471,5 @@ async function anyToPdf(name, bytes, o = {}, budget = { bytes: ZIP_MAX_BYTES, en
   }
   else throw new Error(`${name}: .${ext || "?"} files cannot be converted here.`);
   if (!blocks.length) blocks = [{ type: "p", runs: [{ text: "(This file has no text.)" }] }];
-  return await blocksToPdf(blocks, { ...o, land: !!land });
+  return await blocksToPdf(blocks, { ...o, land: !!land, kr: /^hwpx?$/.test(ext) || blocks.some(b => HANGUL_RE.test(blockText(b))) });
 }
