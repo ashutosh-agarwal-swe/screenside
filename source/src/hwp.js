@@ -179,12 +179,14 @@ function hwpxPara(p, out, cs, st = { del: false }) {
           else if (!st.del) t += n.nodeType === 3 ? n.nodeValue : { tab: "\t", lineBreak: "\n", nbSpace: " ", fwSpace: " ", hyphen: "-" }[n.localName] ?? (/^(markpen|insert)(Begin|End)$/.test(n.localName) ? "" : n.textContent);
         }
         runs.push({ text: t, b: !!s.b, i: !!s.i, size: s.size });
-      } else if (c.localName === "tbl") after.push(c);
-      else if (c.localName !== "ctrl" && c.localName !== "secPr") for (const dt of c.getElementsByTagNameNS("*", "drawText")) after.push(dt);
+      } else if (c.localName === "tbl") after.push([c, st.del]);
+      else if (c.localName !== "ctrl" && c.localName !== "secPr") for (const dt of c.getElementsByTagNameNS("*", "drawText")) after.push([dt, st.del]);
     }
   }
   if (runs.some(x => x.text.trim()) || !after.length) out.push({ type: "p", runs: runs.some(x => x.text.trim()) ? runs : [] });
-  for (const el of after) {
+  const endDel = st.del;
+  for (const [el, del] of after) {
+    st.del = del;
     if (el.localName === "drawText") { for (const sl of kidsLocal(el, "subList")) for (const q of kidsLocal(sl, "p")) hwpxPara(q, out, cs, st); continue; }
     const grid = [];
     for (const tr of kidsLocal(el, "tr")) for (const tc of kidsLocal(tr, "tc")) {
@@ -197,6 +199,7 @@ function hwpxPara(p, out, cs, st = { del: false }) {
     const rows = Array.from(grid, r => Array.from(r || [], v => v ?? ""));
     if (rows.length) out.push({ type: "table", rows });
   }
+  st.del = endDel;
 }
 async function hwpxBlocks(zip, name) {
   if (/encryption-data/.test(await zip.file("META-INF/manifest.xml")?.async("string") || "")) throw new Error(`${name} is password-protected. Open it in Hancom Office, remove the password, and try again.`);
