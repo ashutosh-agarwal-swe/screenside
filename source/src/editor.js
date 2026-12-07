@@ -99,13 +99,13 @@
         if (!it.str) { if (it.hasEOL) cur = null; continue; }
         const t = pdfjsLib.Util.transform(vp.transform, it.transform), len = Math.hypot(t[0], t[1]) || 1, ux = t[0] / len, uy = t[1] / len, vx = t[2], vy = t[3];
         const W = it.width * k || len * it.str.length * 0.5, H = Math.hypot(vx, vy) || len;
+        if (/^\s+$/.test(it.str) && W >= H * 2) { cur = null; continue; }
         const prev = cur?.spans[cur.spans.length - 1];
-        const sameLine = prev && prev.it.dir === it.dir && Math.abs((t[4] - prev.t[4]) * (-prev.uy) + (t[5] - prev.t[5]) * prev.ux) < Math.max(prev.H, H) * 0.5;
+        const gap = prev ? (t[4] - (prev.t[4] + prev.ux * prev.W)) * prev.ux + (t[5] - (prev.t[5] + prev.uy * prev.W)) * prev.uy : 0;
+        const maxH = prev ? Math.max(prev.H, H) : H;
+        const sameLine = prev && prev.it.dir === it.dir && Math.abs((t[4] - prev.t[4]) * (-prev.uy) + (t[5] - prev.t[5]) * prev.ux) < maxH * 0.5 && gap > -maxH * 0.5 && gap < maxH * 2;
         if (!sameLine) lines.push(cur = { str: "", spans: [] });
-        else if (!/\s$/.test(cur.str) && !/^\s/.test(it.str)) {
-          const gap = (t[4] - (prev.t[4] + prev.ux * prev.W)) * prev.ux + (t[5] - (prev.t[5] + prev.uy * prev.W)) * prev.uy;
-          if (gap > Math.min(prev.H, H) * 0.25) cur.str += " ";
-        }
+        else if (!/\s$/.test(cur.str) && !/^\s/.test(it.str) && gap > Math.min(prev.H, H) * 0.25) cur.str += " ";
         const s = cur.str.length; cur.str += it.str;
         cur.spans.push({ s, e: cur.str.length, it, t, ux, uy, vx, vy, W, H });
         if (it.hasEOL) cur = null;
