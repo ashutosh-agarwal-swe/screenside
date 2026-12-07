@@ -309,7 +309,7 @@ function toXml(v, name, ind = "") {
   if (v && typeof v === "object" && !(v instanceof RawNum)) { const ks = Object.keys(v); return ks.length ? `${ind}<${name}>\n${ks.map(k => toXml(v[k], xmlName(k), ind + "  ")).join("\n")}\n${ind}</${name}>` : `${ind}<${name}/>`; }
   return v == null ? `${ind}<${name}/>` : `${ind}<${name}>${xmlEsc(v)}</${name}>`;
 }
-const toRows = v => { const arr = Array.isArray(v) ? v : [v]; if (arr.every(r => Array.isArray(r))) return { rows: arr }; const rec = r => r && typeof r === "object" && !(r instanceof RawNum), keys = [...new Set(arr.flatMap(r => rec(r) ? Object.keys(r) : ["value"]))]; return { rows: [keys, ...arr.map(r => keys.map(k => rec(r) ? r[k] : r))] }; };
+const toRows = v => { const arr = Array.isArray(v) ? v : [v]; if (arr.every(r => Array.isArray(r))) return { rows: arr }; const rec = r => r && typeof r === "object" && !(r instanceof RawNum), keys = [...new Set(arr.flatMap(r => rec(r) ? Object.keys(r) : ["value"]))]; return { rows: [keys, ...arr.map(r => keys.map(k => rec(r) ? r[k] : k === "value" ? r : null))] }; };
 const guessVal = s => s === "" ? s : /^-?(0|[1-9]\d*)(\.\d+)?([eE][-+]?\d+)?$/.test(s) && s.length < 16 ? +s : s === "true" ? true : s === "false" ? false : s === "null" ? null : s;
 const DELIMS = { ",": ",", ";": ";", "\t": "\t", "|": "|" };
 textTool({ id: "convert-data", name: "Convert Data", cat: "dev", icon: "table", keys: "json csv yaml xml markdown table tsv converter",
