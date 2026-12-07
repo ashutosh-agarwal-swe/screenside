@@ -334,16 +334,23 @@ tool({ id: "protect", name: "Protect PDF", cat: "sec", icon: "lock", desc: "Encr
   } });
 /* PDF permission bits (ISO 32000-1, table 22) that Restrict PDF can turn off */
 const PERMS = [["print", "Printing", 4 | 2048], ["copy", "Copying text and pictures", 16 | 512], ["modify", "Changing pages and content", 8 | 1024], ["annotate", "Adding comments and filling forms", 32 | 256]];
-/* Ghostscript rewrites the file without its encryption, so text stays selectable */
+/* the file is rewritten without its encryption, so text stays selectable; Ghostscript is the fallback for files the built-in reader cannot handle, but it flattens fillable fields */
 async function decryptPdf(bytes, pw, progress) {
   progress?.("Opening the protected file…");
-  const pages = (await openJs(bytes, pw || undefined)).numPages;
+  const js = await openJs(bytes, pw || undefined), pages = js.numPages;
+  try {
+    const out = await decryptStd(bytes, pw || ""), check = await openJs(out);
+    await (await check.getPage(1)).getTextContent();
+    const doc = await loadDoc(out);
+    if (check.numPages === pages && doc.getPageCount() === pages) return doc;
+  } catch (e) { console.warn(e); }
   const r = await ghostscript(["-sDEVICE=pdfwrite", "-dNOPAUSE", "-dBATCH", "-dSAFER", "-dAutoRotatePages=/None", `-sPDFPassword=${pw}`, "-sOutputFile=/out.pdf", "/in.pdf"],
     { "/in.pdf": bytes.slice() }, n => progress?.(`Opening page ${n}…`));
   /* Ghostscript exits with 0 even when it could not decrypt, so check its log and the page count too */
   let doc = null;
   if (r.rc === 0 && r.out?.length && !r.log.some(l => /Password did not work|Cannot decrypt|Couldn't initialise/i.test(l))) try { doc = await loadDoc(r.out); } catch {}
   if (!doc || doc.getPageCount() !== pages) { console.warn(r.log.join("\n")); throw new Error("This protected PDF could not be rewritten without its encryption."); }
+  doc.formsLost = Object.keys((await js.getFieldObjects()) || {}).length > 0;
   return doc;
 }
 tool({ id: "change-password", name: "Change PDF Password", cat: "sec", icon: "lock", desc: "Replace the password of a protected PDF with a new one.", note: "You must know the current password. The file is rewritten and encrypted again with AES-256. Pick a long password: nobody, including this tool, can recover the file if it is lost.", accept: ["pdf"], allowLocked: true, verb: "Change password",
@@ -352,9 +359,9 @@ tool({ id: "change-password", name: "Change PDF Password", cat: "sec", icon: "lo
     if (!f.locked) throw new Error("This PDF has no password yet. Use Protect PDF to add one.");
     if (!o.pw) throw new Error("Choose a new password first.");
     if (o.pw !== o.pw2) throw new Error("The two new passwords do not match.");
-    const plain = await (await decryptPdf(f.bytes, o.old, progress)).save({ useObjectStreams: false });
+    const doc = await decryptPdf(f.bytes, o.old, progress), plain = await doc.save({ useObjectStreams: false });
     progress("Encrypting…");
-    return { files: [one(f, "-new-password", await encryptPdf(plain, o.pw))], note: "Password changed. Keep the new one safe" };
+    return { files: [one(f, "-new-password", await encryptPdf(plain, o.pw))], note: doc.formsLost ? "Password changed, but the fillable fields could not be kept and are now part of the page" : "Password changed. Keep the new one safe", warn: doc.formsLost || undefined };
   } });
 tool({ id: "restrict", name: "Restrict PDF", cat: "sec", icon: "lock", desc: "Block printing, copying or editing, while the file still opens without a password.", note: "The restrictions are encrypted into the file with AES-256 and an owner password. Readers that follow the PDF standard obey them, but they are a request, not a lock: some programs ignore them. To stop people opening the file, use Protect PDF.", accept: ["pdf"], verb: "Restrict",
   options: [...PERMS.map(([id, label]) => ({ id: "no_" + id, label: "Block " + label.toLowerCase(), type: "check", default: id !== "annotate", wide: true })),
@@ -373,7 +380,7 @@ tool({ id: "unlock", name: "Unlock PDF", cat: "sec", icon: "unlock", desc: "Remo
   async run({ files: [f], opts: o, progress }) {
     if (!f.locked) throw new Error("This PDF is not password-protected. There is nothing to unlock.");
     const js = await openJs(f.bytes, o.pw || undefined);
-    try { return { files: [one(f, "-unlocked", await (await decryptPdf(f.bytes, o.pw || "", progress)).save())], note: "Unlocked copy made" }; }
+    try { const doc = await decryptPdf(f.bytes, o.pw || "", progress); return { files: [one(f, "-unlocked", await doc.save())], note: doc.formsLost ? "Unlocked copy made, but its fillable fields are now part of the page" : "Unlocked copy made", warn: doc.formsLost || undefined }; }
     catch (e) { console.warn(e); }
     return { files: [one(f, "-unlocked", await rasterize(js, { dpi: 170, quality: 0.86, progress }))], note: "Unlocked copy made from pictures of each page, so its text cannot be selected", warn: true };
   } });

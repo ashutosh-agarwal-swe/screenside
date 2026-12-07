@@ -84,7 +84,7 @@
     measure(o); ED.objs.push(o); ED.sel = o.id; ED.cur = "select"; buildBar(); redrawAll();
   }
 
-  /* find text and cover every match with a redaction box; boxes follow each text run's direction, letters are spaced evenly */
+  /* find text and cover every match with a redaction box; boxes follow each text run's direction, and right-to-left runs are measured from their right end */
   async function markMatches() {
     const kind = $("rdKind").value, q = $("rdText").value.trim();
     if (kind === "text" && !q) return toast("Write the words to find first.");
@@ -96,12 +96,13 @@
       for (const it of tc.items) {
         if (!it.str) continue;
         const t = pdfjsLib.Util.transform(vp.transform, it.transform), len = Math.hypot(t[0], t[1]) || 1, ux = t[0] / len, uy = t[1] / len, vx = t[2], vy = t[3];
-        const W = it.width * vp.scale || len * it.str.length * 0.5;
+        const k = Math.hypot(vp.transform[0], vp.transform[1]), W = it.width * k || len * it.str.length * 0.5;
         for (const m of it.str.matchAll(re)) {
           if (kind === "phone" && m[0].replace(/\D/g, "").length < 7) continue;
           mc.font = `100px ${tc.styles[it.fontName]?.fontFamily || "sans-serif"}`;
           const full = mc.measureText(it.str).width || 1, pad = 0.12 * Math.hypot(vx, vy);
-          const a = mc.measureText(it.str.slice(0, m.index)).width / full * W - pad, b = mc.measureText(it.str.slice(0, m.index + m[0].length)).width / full * W + pad, pts = [];
+          let a = mc.measureText(it.str.slice(0, m.index)).width / full * W - pad, b = mc.measureText(it.str.slice(0, m.index + m[0].length)).width / full * W + pad; const pts = [];
+          if (it.dir === "rtl") [a, b] = [W - b, W - a];
           for (const d of [a, b]) for (const up of [-0.25, 1]) pts.push([t[4] + ux * d + vx * up, t[5] + uy * d + vy * up]);
           const xs = pts.map(p => p[0]), ys = pts.map(p => p[1]), x = Math.min(...xs) - 1, y = Math.min(...ys) - 1;
           ED.objs.push({ id: uid(), type: "redact", page: i, x, y, w: Math.max(...xs) - x + 1, h: Math.max(...ys) - y + 1 }); n++;
