@@ -10,7 +10,7 @@ function cfbStreams(u8) {
   if (u8.length < 512 || sig.some((b, i) => u8[i] !== b)) return null;
   const dv = new DataView(u8.buffer, u8.byteOffset, u8.byteLength), u32 = o => dv.getUint32(o, true);
   const ss = 1 << dv.getUint16(0x1e, true), ms = 1 << dv.getUint16(0x20, true);
-  if (ss !== 512 && ss !== 4096) throw new Error("bad sector size");
+  if ((ss !== 512 && ss !== 4096) || ms !== 64) throw new Error("bad sector size");
   const sec = n => u8.subarray((n + 1) * ss, (n + 2) * ss), nsec = Math.ceil(u8.length / ss);   /* no list or chain can be longer than the file has sectors */
   const table = secs => { const t = new Uint32Array(secs.length * ss / 4); secs.forEach((s, i) => { const b = sec(s), v = new DataView(b.buffer, b.byteOffset, b.length); for (let k = 0; k + 4 <= b.length; k += 4) t[i * ss / 4 + k / 4] = v.getUint32(k, true); }); return t; };
   const fatSecs = [];

@@ -122,7 +122,7 @@ function chrome() {
 
 /* ---------- thumbnails ---------- */
 const queue = []; let pumping = false;
-const getJs = s => s.js || (s.js = pdfjsLib.getDocument({ data: s.bytes.slice(), ...PDFJS_EXTRA }).promise);
+const getJs = s => s.js || (s.js = pdfjsLib.getDocument({ data: s.bytes.slice(), isEvalSupported: false, ...PDFJS_EXTRA }).promise);
 function queueThumbs() {
   for (const p of pages) if (p.kind === "pdf") { const k = keyOf(p); if (!thumbs.has(k) && !queue.includes(k)) queue.push(k); }
   pump();

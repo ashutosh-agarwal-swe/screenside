@@ -92,20 +92,40 @@
     let n = 0; const mc = document.createElement("canvas").getContext("2d"); snapshot(); setTip("Searching…");
     for (let i = 0; i < ED.pages.length; i++) {
       const page = await ED.js.getPage(i + 1), vp = page.getViewport({ scale: 1 });
-      const tc = await page.getTextContent();
+      const tc = await page.getTextContent(), k = Math.hypot(vp.transform[0], vp.transform[1]);
+      /* group runs on the same line so matches split by kerning or style changes are still caught */
+      const lines = []; let cur = null;
       for (const it of tc.items) {
-        if (!it.str) continue;
+        if (!it.str) { if (it.hasEOL) cur = null; continue; }
         const t = pdfjsLib.Util.transform(vp.transform, it.transform), len = Math.hypot(t[0], t[1]) || 1, ux = t[0] / len, uy = t[1] / len, vx = t[2], vy = t[3];
-        const k = Math.hypot(vp.transform[0], vp.transform[1]), W = it.width * k || len * it.str.length * 0.5;
-        for (const m of it.str.matchAll(re)) {
+        const W = it.width * k || len * it.str.length * 0.5, H = Math.hypot(vx, vy) || len;
+        const prev = cur?.spans[cur.spans.length - 1];
+        const sameLine = prev && prev.it.dir === it.dir && Math.abs((t[4] - prev.t[4]) * (-prev.uy) + (t[5] - prev.t[5]) * prev.ux) < Math.max(prev.H, H) * 0.5;
+        if (!sameLine) lines.push(cur = { str: "", spans: [] });
+        else if (!/\s$/.test(cur.str) && !/^\s/.test(it.str)) {
+          const gap = (t[4] - (prev.t[4] + prev.ux * prev.W)) * prev.ux + (t[5] - (prev.t[5] + prev.uy * prev.W)) * prev.uy;
+          if (gap > Math.min(prev.H, H) * 0.25) cur.str += " ";
+        }
+        const s = cur.str.length; cur.str += it.str;
+        cur.spans.push({ s, e: cur.str.length, it, t, ux, uy, vx, vy, W, H });
+        if (it.hasEOL) cur = null;
+      }
+      for (const line of lines) {
+        for (const m of line.str.matchAll(re)) {
           if (kind === "phone" && m[0].replace(/\D/g, "").length < 7) continue;
-          mc.font = `100px ${tc.styles[it.fontName]?.fontFamily || "sans-serif"}`;
-          const full = mc.measureText(it.str).width || 1, pad = 0.12 * Math.hypot(vx, vy);
-          let a = mc.measureText(it.str.slice(0, m.index)).width / full * W - pad, b = mc.measureText(it.str.slice(0, m.index + m[0].length)).width / full * W + pad; const pts = [];
-          if (it.dir === "rtl") [a, b] = [W - b, W - a];
-          for (const d of [a, b]) for (const up of [-0.25, 1]) pts.push([t[4] + ux * d + vx * up, t[5] + uy * d + vy * up]);
-          const xs = pts.map(p => p[0]), ys = pts.map(p => p[1]), x = Math.min(...xs) - 1, y = Math.min(...ys) - 1;
-          ED.objs.push({ id: uid(), type: "redact", page: i, x, y, w: Math.max(...xs) - x + 1, h: Math.max(...ys) - y + 1 }); n++;
+          const ms = m.index, me = ms + m[0].length;
+          for (const sp of line.spans) {
+            if (sp.e <= ms || sp.s >= me) continue;
+            const lo = Math.max(0, ms - sp.s), hi = Math.min(sp.it.str.length, me - sp.s);
+            mc.font = `100px ${tc.styles[sp.it.fontName]?.fontFamily || "sans-serif"}`;
+            const full = mc.measureText(sp.it.str).width || 1, pad = 0.12 * sp.H;
+            let a = mc.measureText(sp.it.str.slice(0, lo)).width / full * sp.W - pad, b = mc.measureText(sp.it.str.slice(0, hi)).width / full * sp.W + pad; const pts = [];
+            if (sp.it.dir === "rtl") [a, b] = [sp.W - b, sp.W - a];
+            for (const d of [a, b]) for (const up of [-0.25, 1]) pts.push([sp.t[4] + sp.ux * d + sp.vx * up, sp.t[5] + sp.uy * d + sp.vy * up]);
+            const xs = pts.map(p => p[0]), ys = pts.map(p => p[1]), x = Math.min(...xs) - 1, y = Math.min(...ys) - 1;
+            ED.objs.push({ id: uid(), type: "redact", page: i, x, y, w: Math.max(...xs) - x + 1, h: Math.max(...ys) - y + 1 });
+          }
+          n++;
         }
       }
     }

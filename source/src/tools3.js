@@ -321,7 +321,7 @@ async function describePdf(bytes, progress) {
     }
   }
   const files = [], names = doc.catalog.lookup(N("Names")), tree = names instanceof PDFDict ? names.lookup(N("EmbeddedFiles")) : null;
-  const addSpec = fs => { if (!(fs instanceof PDFDict)) return; const st = fs.lookup(N("EF"))?.lookup?.(N("F")); if (!(st instanceof PL.PDFStream)) return; let data; try { data = PL.decodePDFRawStream(st).decode(); } catch { return; } const n = (fs.lookup(N("UF")) ?? fs.lookup(N("F")))?.decodeText?.() || "attachment"; files.push({ name: n.split(/[\\/]/).pop(), data }); };
+  const addSpec = fs => { if (!(fs instanceof PDFDict)) return; const st = fs.lookup(N("EF"))?.lookup?.(N("F")); if (!(st instanceof PL.PDFStream)) return; let data; try { data = decodeStreamBounded(st); } catch { return; } const n = (fs.lookup(N("UF")) ?? fs.lookup(N("F")))?.decodeText?.() || "attachment"; files.push({ name: n.split(/[\\/]/).pop(), data }); };
   if (tree instanceof PDFDict) (function walk(node, depth) { const kv = node.lookup(N("Names")); if (kv instanceof PDFArray) for (let i = 1; i < kv.size(); i += 2) addSpec(kv.lookup(i)); const kids = node.lookup(N("Kids")); if (kids instanceof PDFArray && depth < 32) for (let i = 0; i < kids.size(); i++) walk(kids.lookup(i), depth + 1); })(tree, 0);
   const annots = new Map();
   for (const pg of doc.getPages()) { const a = pg.node.lookup(N("Annots")); if (a instanceof PDFArray) for (let i = 0; i < a.size(); i++) { const d = a.lookup(i); if (!(d instanceof PDFDict)) continue; const s = nm(d.lookup(N("Subtype"))); if (s === "FileAttachment") addSpec(d.lookup(N("FS"))); if (s !== "Popup") annots.set(s, (annots.get(s) || 0) + 1); } }

@@ -97,7 +97,7 @@ async function inspectPdf(bytes) {
   const get = (d, k) => { try { return d.lookup(N(k)); } catch { return undefined; } };
   const str = v => { try { return v instanceof PDFString || v instanceof PDFHexString ? cleanText(v.decodeText()) : v instanceof PDFName ? v.decodeText() : v instanceof PDFNumber ? String(v.asNumber()) : null; } catch { return null; } };
   const clip = (s, n = 140) => { s = String(s).replace(/\s+/g, " ").trim(); return s.length > n ? s.slice(0, n) + "…" : s; };
-  const streamText = s => new TextDecoder("utf-8").decode(s instanceof PDFRawStream ? PL.decodePDFRawStream(s).decode() : s.getContents());
+  const streamText = s => new TextDecoder("utf-8").decode(decodeStreamBounded(s, 16 * 1024 * 1024));
   const run = async (title, why, fn) => {
     try { const items = (await fn()).filter(Boolean); checks.push({ title, why, status: items.length ? "found" : "none", items }); }
     catch (e) { console.warn(title, e); checks.push({ title, why, status: "error", items: [], error: "This part of the file could not be read, so nothing can be said about it." }); }
