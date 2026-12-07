@@ -18,12 +18,14 @@ function imgTool(def) {
     const out = [];
     for (const [i, f] of files.entries()) {
       progress(files.length > 1 ? `Working on ${f.name} (${i + 1} of ${files.length})…` : "Working…");
-      /* a multi-page TIFF gives one picture per page */
-      const pages = []; for await (const p of picturesOf(f.file)) pages.push(asCanvas(p));
-      for (const [pi, cv] of pages.entries()) {
-        const r = await def.each(cv, o, f), list = Array.isArray(r) ? r : [r], pg = pages.length > 1 ? `-page${pi + 1}` : "";
+      /* a multi-page TIFF gives one picture per page; each is finished before the next is decoded, to keep memory low */
+      const start = out.length; let pi = 0;
+      for await (const p of picturesOf(f.file)) {
+        const cv = asCanvas(p), r = await def.each(cv, o, f), list = Array.isArray(r) ? r : [r], pg = `\u0000${++pi}`;
         for (const [k, x] of list.entries()) { const fmt = x.fmt || (o.fmt && o.fmt !== "keep" ? o.fmt : keepFmt(f.name)); out.push({ name: `${baseName(f.name)}${pg}${x.suffix ?? def.suffix ?? ""}${list.length > 1 && x.suffix == null ? "-" + (k + 1) : ""}.${fmt}`, data: x.data || await encodeCanvas(x.cv, fmt, (o.q ?? 92) / 100) }); }
+        cv.width = cv.height = 0;
       }
+      for (const x of out.slice(start)) x.name = x.name.replace(/\u0000(\d+)/, pi > 1 ? "-page$1" : "");
     }
     return { files: out, el: preview(out), note: def.done ? def.done(out, files) : `${plural(out.length, "picture")} ready` };
   } });
