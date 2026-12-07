@@ -368,9 +368,24 @@ async function subsetPdf(doc, indices) {
 const RES_OPS = { Do: "XObject", Tf: "Font", gs: "ExtGState", sh: "Shading", cs: "ColorSpace", CS: "ColorSpace", scn: "Pattern", SCN: "Pattern", BDC: "Properties", DP: "Properties" };
 const STREAM_MAX_BYTES = 64 * 1024 * 1024;
 function decodeStreamBounded(s, limit = STREAM_MAX_BYTES) {
-  const b = s instanceof PDFRawStream ? PL.decodePDFRawStream(s).getBytes(limit + 1) : (s.getUnencodedContents ? s.getUnencodedContents() : s.getContents());
-  if (b.length > limit) throw new Error("Stream exceeds size limit.");
-  return b;
+  if (!(s instanceof PDFRawStream)) {
+    const b = s.getUnencodedContents ? s.getUnencodedContents() : s.getContents();
+    if (b.length > limit) throw new Error("Stream exceeds size limit.");
+    return b;
+  }
+  const st = PL.decodePDFRawStream(s);
+  if (typeof st.readBlock !== "function") {
+    const b = st.decode();
+    if (b.length > limit) throw new Error("Stream exceeds size limit.");
+    return b;
+  }
+  while (!st.eof) {
+    const prev = st.bufferLength;
+    st.readBlock();
+    if (st.bufferLength > limit) throw new Error("Stream exceeds size limit.");
+    if (st.bufferLength === prev && !st.eof) break;
+  }
+  return st.buffer.slice(0, st.bufferLength);
 }
 function streamData(s) {
   if (!(s instanceof PDFRawStream)) return decodeStreamBounded(s);
