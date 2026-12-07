@@ -271,8 +271,13 @@ textTool({ id: "extract", name: "Extract from Text", cat: "text", icon: "zoom", 
 
 /* ---------- developer ---------- */
 const jsonErr = (s, e) => { const p = +(/position (\d+)/.exec(e.message)?.[1] ?? NaN), lc = !isNaN(p) ? s.slice(0, p).split("\n") : null; return new Error("Not valid JSON" + (lc ? ` (line ${lc.length}, column ${lc[lc.length - 1].length + 1})` : "") + ": " + e.message.replace(/^JSON\.parse: |^Unexpected/, m => m === "Unexpected" ? "unexpected" : "")); };
-const parseJson = s => { try { return JSON.parse(s); } catch (e) { throw jsonErr(s, e); } };
-const sortKeys = v => Array.isArray(v) ? v.map(sortKeys) : v && typeof v === "object" ? Object.fromEntries(Object.keys(v).sort().map(k => [k, sortKeys(v[k])])) : v;
+/* numbers a double cannot hold exactly (64-bit IDs, 1e400, long decimals) keep the digits as written */
+const lossyNum = (v, src) => !isFinite(v) || (/^-?\d+$/.test(src) ? BigInt(src) !== BigInt(v) : src.replace(/[eE].*$|[^\d]/g, "").replace(/^0+/, "").length > 17);
+class RawNum { constructor(s) { this.s = s; } toString() { return this.s; } }
+const parseJson = (s, keep = src => { if (!JSON.rawJSON) throw Object.assign(new Error(`This browser would round the number ${src}. Use a current Chrome, Edge or Firefox.`), { mine: true }); return JSON.rawJSON(src); }) => {
+  try { return JSON.parse(s, (k, v, c) => typeof v === "number" && c?.source != null && lossyNum(v, c.source) ? keep(c.source) : v); } catch (e) { throw e.mine ? e : jsonErr(s, e); }
+};
+const sortKeys = v => Array.isArray(v) ? v.map(sortKeys) : v && typeof v === "object" && !JSON.isRawJSON?.(v) ? Object.fromEntries(Object.keys(v).sort().map(k => [k, sortKeys(v[k])])) : v;
 textTool({ id: "json", name: "JSON Formatter", cat: "dev", icon: "form", keys: "beautify pretty print minify validate lint",
   desc: "Format, check or minify JSON, with the line and column of any mistake.", ext: "json", outName: "formatted",
   options: [{ id: "mode", label: "Do", type: "select", default: "fmt", choices: [["fmt", "Format"], ["min", "Minify"]] }, { id: "ind", label: "Indent", type: "select", default: "2", choices: [["2", "2 spaces"], ["4", "4 spaces"], ["t", "Tabs"]], show: o => o.mode === "fmt" },
@@ -289,19 +294,19 @@ function parseDelimited(s, d) {
   if (f || row.length) { row.push(f); rows.push(row); }
   return rows.filter(r => r.some(x => x !== ""));
 }
-const csvField = (v, d) => { const s = v == null ? "" : typeof v === "object" ? JSON.stringify(v) : String(v); return /["\r\n]/.test(s) || s.includes(d) || /^\s|\s$/.test(s) ? `"${s.replaceAll('"', '""')}"` : s; };
+const csvField = (v, d, safe) => { let s = v == null ? "" : typeof v === "object" && !(v instanceof RawNum) ? JSON.stringify(v) : String(v); if (safe && typeof v === "string" && /^[=+\-@\t\r]/.test(s) && isNaN(s)) s = "'" + s; return /["\r\n]/.test(s) || s.includes(d) || /^\s|\s$/.test(s) ? `"${s.replaceAll('"', '""')}"` : s; };
 const yamlStr = s => s === "" || /^[\s\-?:,[\]{}#&*!|>'"%@`]|[:#]\s|\s$|^(true|false|yes|no|on|off|null|~|[-+]?(\d|\.\d)[\d._eE+-]*|0x[\da-f]+)$/i.test(s) || /[\n\t]/.test(s) ? JSON.stringify(s) : s;
 function toYaml(v, ind = "") {
-  if (v === null) return "null"; if (typeof v !== "object") return typeof v === "string" ? yamlStr(v) : String(v);
-  if (Array.isArray(v)) return v.length ? v.map(x => `${ind}- ${x && typeof x === "object" && Object.keys(x).length ? toYaml(x, ind + "  ").trimStart() : toYaml(x, ind + "  ")}`).join("\n") : "[]";
+  if (v === null) return "null"; if (v instanceof RawNum) return v.s; if (typeof v !== "object") return typeof v === "string" ? yamlStr(v) : String(v);
+  if (Array.isArray(v)) return v.length ? v.map(x => `${ind}- ${x && typeof x === "object" && !(x instanceof RawNum) && Object.keys(x).length ? toYaml(x, ind + "  ").trimStart() : toYaml(x, ind + "  ")}`).join("\n") : "[]";
   const ks = Object.keys(v); if (!ks.length) return "{}";
-  return ks.map(k => { const x = v[k], key = yamlStr(k); return x && typeof x === "object" && Object.keys(x).length ? `${ind}${key}:\n${toYaml(x, ind + "  ")}` : `${ind}${key}: ${toYaml(x, ind + "  ")}`; }).join("\n");
+  return ks.map(k => { const x = v[k], key = yamlStr(k); return x && typeof x === "object" && !(x instanceof RawNum) && Object.keys(x).length ? `${ind}${key}:\n${toYaml(x, ind + "  ")}` : `${ind}${key}: ${toYaml(x, ind + "  ")}`; }).join("\n");
 }
 const xmlEsc = s => String(s).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
 const xmlName = k => { const n = String(k).replace(/[^\p{L}\p{N}_.-]/gu, "_"); return /^[\p{L}_]/u.test(n) ? n : "_" + n; };
 function toXml(v, name, ind = "") {
   if (Array.isArray(v)) return v.map(x => toXml(x, name, ind)).join("\n");
-  if (v && typeof v === "object") { const ks = Object.keys(v); return ks.length ? `${ind}<${name}>\n${ks.map(k => toXml(v[k], xmlName(k), ind + "  ")).join("\n")}\n${ind}</${name}>` : `${ind}<${name}/>`; }
+  if (v && typeof v === "object" && !(v instanceof RawNum)) { const ks = Object.keys(v); return ks.length ? `${ind}<${name}>\n${ks.map(k => toXml(v[k], xmlName(k), ind + "  ")).join("\n")}\n${ind}</${name}>` : `${ind}<${name}/>`; }
   return v == null ? `${ind}<${name}/>` : `${ind}<${name}>${xmlEsc(v)}</${name}>`;
 }
 const toRows = v => { const arr = Array.isArray(v) ? v : [v]; if (arr.every(r => Array.isArray(r))) return { rows: arr }; const keys = [...new Set(arr.flatMap(r => r && typeof r === "object" ? Object.keys(r) : ["value"]))]; return { rows: [keys, ...arr.map(r => keys.map(k => r && typeof r === "object" ? r[k] : r))] }; };
@@ -311,19 +316,21 @@ textTool({ id: "convert-data", name: "Convert Data", cat: "dev", icon: "table", 
   desc: "Convert between JSON and CSV, or turn JSON into YAML or XML, and CSV into a Markdown table.",
   options: [{ id: "mode", label: "Convert", type: "select", default: "j2c", choices: [["j2c", "JSON to CSV"], ["c2j", "CSV to JSON"], ["j2y", "JSON to YAML"], ["j2x", "JSON to XML"], ["c2m", "CSV to Markdown table"]] },
     { id: "delim", label: "CSV separator", type: "select", default: ",", choices: [[",", "Comma"], [";", "Semicolon"], ["\t", "Tab"], ["|", "Pipe"]], show: o => o.mode[0] === "c" || o.mode === "j2c" },
-    { id: "guess", label: "Turn numbers and true/false into values", type: "check", default: true, show: o => o.mode === "c2j" }],
+    { id: "guess", label: "Turn numbers and true/false into values", type: "check", default: true, show: o => o.mode === "c2j" },
+    { id: "safe", label: "Stop spreadsheets running formulas", type: "check", default: true, hint: "Text starting with = + - or @ gets a ' in front.", show: o => o.mode === "j2c" }],
   ext: o => ({ j2c: "csv", c2j: "json", j2y: "yaml", j2x: "xml", c2m: "md" })[o.mode], outName: "converted",
   fn: ({ in: s }, o) => {
     if (!s.trim()) return ""; const d = DELIMS[o.delim] || ",";
     if (o.mode === "c2j" || o.mode === "c2m") {
       const rows = parseDelimited(s, d); if (!rows.length) return ""; const [head, ...body] = rows;
       if (o.mode === "c2m") { const w = Math.max(...rows.map(r => r.length)), cell = x => (x ?? "").replace(/\|/g, "\\|").replace(/\n/g, " "); return [head, head.map(() => "---"), ...body].map(r => "| " + Array.from({ length: w }, (_, i) => r[0] === "---" ? "---" : cell(r[i])).join(" | ") + " |").join("\n"); }
-      return { text: JSON.stringify(body.map(r => Object.fromEntries(head.map((k, i) => [k || `column${i + 1}`, o.guess ? guessVal(r[i] ?? "") : r[i] ?? ""]))), null, 2), note: plural(body.length, "row") };
+      const seen = new Map(), keys = head.map((k, i) => { k ||= `column${i + 1}`; const n = (seen.get(k) || 0) + 1; seen.set(k, n); return n > 1 ? `${k}_${n}` : k; });
+      return { text: JSON.stringify(body.map(r => Object.fromEntries(keys.map((k, i) => [k, o.guess ? guessVal(r[i] ?? "") : r[i] ?? ""]))), null, 2), note: plural(body.length, "row") };
     }
-    const v = parseJson(s);
+    const v = parseJson(s, src => new RawNum(src));
     if (o.mode === "j2y") return toYaml(v);
     if (o.mode === "j2x") return '<?xml version="1.0" encoding="UTF-8"?>\n' + (Array.isArray(v) ? `<root>\n${toXml(v, "item", "  ")}\n</root>` : toXml(v, "root"));
-    const { rows } = toRows(v); return { text: rows.map(r => r.map(x => csvField(x, d)).join(d)).join("\n"), note: plural(rows.length - 1, "row") };
+    const { rows } = toRows(v); return { text: rows.map(r => r.map(x => csvField(x, d, o.safe)).join(d)).join("\n"), note: plural(rows.length - 1, "row") };
   } });
 
 const b64 = { enc: bytes => { let s = ""; for (let i = 0; i < bytes.length; i += 0x8000) s += String.fromCharCode(...bytes.subarray(i, i + 0x8000)); return btoa(s); },
@@ -502,14 +509,15 @@ textTool({ id: "cron", name: "Cron Explainer", cat: "dev", icon: "hash", keys: "
 function fmtXml(node, ind, min) {
   const out = [], nl = min ? "" : "\n", step = min ? "" : "  ";
   const walk = (n, pre) => {
-    if (n.nodeType === 3) { const t = min || !n.nodeValue.trim() ? n.nodeValue.trim() : n.nodeValue.trim(); if (t) out.push(pre + xmlEsc(t).replace(/"/g, '"')); return; }
+    if (n.nodeType === 3) { if (n.nodeValue.trim()) out.push(pre + xmlEsc(n.nodeValue).replace(/&quot;/g, '"')); return; }
     if (n.nodeType === 4) return out.push(pre + `<![CDATA[${n.nodeValue}]]>`);
     if (n.nodeType === 8) return min ? null : out.push(pre + `<!--${n.nodeValue}-->`);
     if (n.nodeType === 7) return out.push(pre + `<?${n.target} ${n.data}?>`);
     if (n.nodeType !== 1) return;
     const attrs = [...n.attributes].map(a => ` ${a.name}="${xmlEsc(a.value)}"`).join(""), kids = [...n.childNodes].filter(k => !(k.nodeType === 3 && !k.nodeValue.trim()));
     if (!kids.length) return out.push(`${pre}<${n.nodeName}${attrs}/>`);
-    if (kids.length === 1 && kids[0].nodeType === 3) return out.push(`${pre}<${n.nodeName}${attrs}>${xmlEsc(kids[0].nodeValue.trim())}</${n.nodeName}>`);
+    /* text next to tags is part of the document, so mixed content is copied exactly as written */
+    if (kids.some(k => (k.nodeType === 3 || k.nodeType === 4) && k.nodeValue.trim())) { const x = new XMLSerializer().serializeToString(n), e = x.indexOf(">"); return out.push(pre + x.slice(0, e).replace(/ xmlns(:[\w.-]+)?="[^"]*"/g, m => attrs.includes(m) ? m : "") + x.slice(e)); }
     out.push(`${pre}<${n.nodeName}${attrs}>`); for (const k of kids) walk(k, pre + step); out.push(`${pre}</${n.nodeName}>`);
   };
   for (const k of node.childNodes) walk(k, ind);

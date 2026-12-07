@@ -1,8 +1,6 @@
 /* ---------- picture tools: drawn on a canvas on this device ---------- */
-async function toCanvas(file) {
-  const p = await pictureOf(file); if (p instanceof HTMLCanvasElement) return p;
-  const cv = document.createElement("canvas"); cv.width = p.width; cv.height = p.height; cv.getContext("2d").drawImage(p, 0, 0); p.close?.(); return cv;
-}
+const asCanvas = p => { if (p instanceof HTMLCanvasElement) return p; const cv = document.createElement("canvas"); cv.width = p.width; cv.height = p.height; cv.getContext("2d").drawImage(p, 0, 0); p.close?.(); return cv; };
+const toCanvas = async file => asCanvas(await pictureOf(file));
 const newCanvas = (w, hh, fill) => { const cv = document.createElement("canvas"); cv.width = Math.max(1, Math.round(w)); cv.height = Math.max(1, Math.round(hh)); const c = cv.getContext("2d"); if (fill) { c.fillStyle = fill; c.fillRect(0, 0, cv.width, cv.height); } return [cv, c]; };
 const IMG_TYPES = { jpg: "image/jpeg", png: "image/png", webp: "image/webp" };
 const keepFmt = name => ({ jpeg: "jpg", jpg: "jpg", png: "png", webp: "webp" })[extOf(name)] || "png";
@@ -20,8 +18,12 @@ function imgTool(def) {
     const out = [];
     for (const [i, f] of files.entries()) {
       progress(files.length > 1 ? `Working on ${f.name} (${i + 1} of ${files.length})…` : "Working…");
-      const r = await def.each(await toCanvas(f.file), o, f), list = Array.isArray(r) ? r : [r];
-      for (const [k, x] of list.entries()) { const fmt = x.fmt || (o.fmt && o.fmt !== "keep" ? o.fmt : keepFmt(f.name)); out.push({ name: `${baseName(f.name)}${x.suffix ?? def.suffix ?? ""}${list.length > 1 && x.suffix == null ? "-" + (k + 1) : ""}.${fmt}`, data: x.data || await encodeCanvas(x.cv, fmt, (o.q ?? 92) / 100) }); }
+      /* a multi-page TIFF gives one picture per page */
+      const pages = []; for await (const p of picturesOf(f.file)) pages.push(asCanvas(p));
+      for (const [pi, cv] of pages.entries()) {
+        const r = await def.each(cv, o, f), list = Array.isArray(r) ? r : [r], pg = pages.length > 1 ? `-page${pi + 1}` : "";
+        for (const [k, x] of list.entries()) { const fmt = x.fmt || (o.fmt && o.fmt !== "keep" ? o.fmt : keepFmt(f.name)); out.push({ name: `${baseName(f.name)}${pg}${x.suffix ?? def.suffix ?? ""}${list.length > 1 && x.suffix == null ? "-" + (k + 1) : ""}.${fmt}`, data: x.data || await encodeCanvas(x.cv, fmt, (o.q ?? 92) / 100) }); }
+      }
     }
     return { files: out, el: preview(out), note: def.done ? def.done(out, files) : `${plural(out.length, "picture")} ready` };
   } });
@@ -74,9 +76,11 @@ function readExif(b) {
   }
   return {};
 }
+/* stop at the end-of-image marker: Motion Photos and others append a video or more pictures after it */
+const jpegEnd = (b, p) => { for (let i = p + 2; i + 1 < b.length; i++) if (b[i] === 0xFF && b[i + 1] === 0xD9) return i + 2; return b.length; };
 function stripJpeg(b) {
   const parts = [b.subarray(0, 2)], dv = new DataView(b.buffer, b.byteOffset, b.byteLength);
-  for (let p = 2; p + 4 <= b.length;) { const m = b[p + 1]; if (m === 0xDA) { parts.push(b.subarray(p)); break; } const len = dv.getUint16(p + 2); if (!((m >= 0xE1 && m <= 0xED) || m === 0xEF || m === 0xFE)) parts.push(b.subarray(p, p + 2 + len)); p += 2 + len; }
+  for (let p = 2; p + 4 <= b.length;) { const m = b[p + 1]; if (m === 0xDA) { parts.push(b.subarray(p, jpegEnd(b, p))); break; } const len = dv.getUint16(p + 2); if (!((m >= 0xE1 && m <= 0xED) || m === 0xEF || m === 0xFE)) parts.push(b.subarray(p, p + 2 + len)); p += 2 + len; }
   const out = new Uint8Array(parts.reduce((n, x) => n + x.length, 0)); let o = 0; for (const x of parts) { out.set(x, o); o += x.length; } return out;
 }
 function stripPng(b) {
