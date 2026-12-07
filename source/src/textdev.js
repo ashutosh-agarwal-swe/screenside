@@ -273,7 +273,7 @@ textTool({ id: "extract", name: "Extract from Text", cat: "text", icon: "zoom", 
 const jsonErr = (s, e) => { const p = +(/position (\d+)/.exec(e.message)?.[1] ?? NaN), lc = !isNaN(p) ? s.slice(0, p).split("\n") : null; return new Error("Not valid JSON" + (lc ? ` (line ${lc.length}, column ${lc[lc.length - 1].length + 1})` : "") + ": " + e.message.replace(/^JSON\.parse: |^Unexpected/, m => m === "Unexpected" ? "unexpected" : "")); };
 /* numbers a double cannot hold exactly (64-bit IDs, 1e400, long decimals) keep the digits as written */
 const lossyNum = (v, src) => !isFinite(v) || (/^-?\d+$/.test(src) ? BigInt(src) !== BigInt(v) : src.replace(/[eE].*$|[^\d]/g, "").replace(/^0+/, "").length > 17);
-class RawNum { constructor(s) { this.s = s; } toString() { return this.s; } }
+class RawNum { constructor(s) { this.s = s; } toString() { return this.s; } toJSON() { return JSON.rawJSON ? JSON.rawJSON(this.s) : this.s; } }
 const parseJson = (s, keep = src => { if (!JSON.rawJSON) throw Object.assign(new Error(`This browser would round the number ${src}. Use a current Chrome, Edge or Firefox.`), { mine: true }); return JSON.rawJSON(src); }) => {
   try { return JSON.parse(s, (k, v, c) => typeof v === "number" && c?.source != null && lossyNum(v, c.source) ? keep(c.source) : v); } catch (e) { throw e.mine ? e : jsonErr(s, e); }
 };
@@ -309,7 +309,7 @@ function toXml(v, name, ind = "") {
   if (v && typeof v === "object" && !(v instanceof RawNum)) { const ks = Object.keys(v); return ks.length ? `${ind}<${name}>\n${ks.map(k => toXml(v[k], xmlName(k), ind + "  ")).join("\n")}\n${ind}</${name}>` : `${ind}<${name}/>`; }
   return v == null ? `${ind}<${name}/>` : `${ind}<${name}>${xmlEsc(v)}</${name}>`;
 }
-const toRows = v => { const arr = Array.isArray(v) ? v : [v]; if (arr.every(r => Array.isArray(r))) return { rows: arr }; const keys = [...new Set(arr.flatMap(r => r && typeof r === "object" ? Object.keys(r) : ["value"]))]; return { rows: [keys, ...arr.map(r => keys.map(k => r && typeof r === "object" ? r[k] : r))] }; };
+const toRows = v => { const arr = Array.isArray(v) ? v : [v]; if (arr.every(r => Array.isArray(r))) return { rows: arr }; const rec = r => r && typeof r === "object" && !(r instanceof RawNum), keys = [...new Set(arr.flatMap(r => rec(r) ? Object.keys(r) : ["value"]))]; return { rows: [keys, ...arr.map(r => keys.map(k => rec(r) ? r[k] : r))] }; };
 const guessVal = s => s === "" ? s : /^-?(0|[1-9]\d*)(\.\d+)?([eE][-+]?\d+)?$/.test(s) && s.length < 16 ? +s : s === "true" ? true : s === "false" ? false : s === "null" ? null : s;
 const DELIMS = { ",": ",", ";": ";", "\t": "\t", "|": "|" };
 textTool({ id: "convert-data", name: "Convert Data", cat: "dev", icon: "table", keys: "json csv yaml xml markdown table tsv converter",
