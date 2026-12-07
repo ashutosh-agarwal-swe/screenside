@@ -151,15 +151,19 @@ async function decryptStd(bytes, pw) {
     } else if (isStr(obj)) ctx.assign(ref, await decStr(obj, ref));
     else await walk(obj, ref);
   }
-  /* object streams carry no reference of their own, so match each to its "n g obj" header in file order */
+  /* object streams carry no reference of their own, so match each to its "n g obj" header in file order.
+     An incremental save can replace a packed object with a plain one later in the file; the later one is kept */
   if (packed.length) {
-    const heads = [...new TextDecoder("latin1").decode(bytes).matchAll(/(\d+)\s+(\d+)\s+obj\s*<<((?:(?!endobj|stream)[^])*?)>>\s*stream/g)].filter(m => /\/Type\s*\/ObjStm\b/.test(m[3]));
+    const text = new TextDecoder("latin1").decode(bytes), last = new Map(), loose = [...ctx.enumerateIndirectObjects()];
+    for (const m of text.matchAll(/(\d+)\s+(\d+)\s+obj\b/g)) last.set(`${+m[1]} ${+m[2]} R`, m.index);
+    const heads = [...text.matchAll(/(\d+)\s+(\d+)\s+obj\s*<<((?:(?!endobj|stream)[^])*?)>>\s*stream/g)].filter(m => /\/Type\s*\/ObjStm\b/.test(m[3]));
     if (heads.length !== packed.length) throw new Error("Could not place the object streams.");
     for (const [i, s] of packed.entries()) {
       const lv = s.dict.get(N("Length")), len = lv instanceof PDFRef && ctx.lookup(lv), data = len instanceof PDFNumber && len.asNumber() - s.contents.length === 1 ? catBytes(s.contents, [13]) : s.contents;
       const ref = PDFRef.of(+heads[i][1], +heads[i][2]), n = (heads[i][3].match(/\/N\s+(\d+)/) || [])[1];
       if (n != null && +n !== s.dict.lookup(N("N"))?.asNumber?.()) throw new Error("Could not place the object streams.");
       await forStream(PDFRawStream.of(s.dict, await dec(stmM, ref, data))).parseIntoContext();
+      for (const [r, o] of loose) if (last.get(r.tag) > heads[i].index) ctx.assign(r, o);
     }
   }
   if (encRef instanceof PDFRef) ctx.delete(encRef);
