@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Screenside PDF Tools</title>
 <meta name="referrer" content="no-referrer">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-a76Q+pR1yQZs1By88HAlm7ShcTmnj70ehSUHqNxQIwM=' 'wasm-unsafe-eval' blob:; worker-src blob:; child-src blob:; style-src 'unsafe-inline'; img-src blob: data:; connect-src 'none'; font-src 'none'; media-src 'none'; object-src 'none'; frame-src 'none'; manifest-src 'none'; form-action 'none'; base-uri 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-pMX2g2DwR/Zxi2Is+v2SIFjfBhK65WeDlhqxQj+GLFE=' 'wasm-unsafe-eval' blob:; worker-src blob:; child-src blob:; style-src 'unsafe-inline'; img-src blob: data:; connect-src 'none'; font-src 'none'; media-src 'none'; object-src 'none'; frame-src 'none'; manifest-src 'none'; form-action 'none'; base-uri 'none'">
 <style>
 /* Layout idea: a light table. One fixed header, then a single view at a time: tool shelf, tool bench, page desk or page editor. */
 :root {
@@ -1962,7 +1962,7 @@ async function decryptStd(bytes, pw) {
   /* pdf-lib cannot read encrypted object streams, so collect them and unpack them after decrypting */
   const packed = [], OSP = PL.PDFObjectStreamParser, forStream = OSP.forStream;
   OSP.forStream = s => (packed.push(s), { parseIntoContext: async () => {} });
-  let doc; try { doc = await PDFDocument.load(bytes, { ignoreEncryption: true, updateMetadata: false }); } finally { OSP.forStream = forStream; }
+  let doc; try { doc = repairStreams(await PDFDocument.load(bytes, { ignoreEncryption: true, updateMetadata: false })); } finally { OSP.forStream = forStream; }
   const ctx = doc.context, encRef = ctx.trailerInfo.Encrypt, E = ctx.lookup(encRef);
   if (!(E instanceof PDFDict) || nameOf(E.lookup(N("Filter"))) !== "Standard") throw new Error("Not a standard password handler.");
   const num = (k, d) => E.lookup(N(k))?.asNumber?.() ?? d, str = k => E.lookup(N(k))?.asBytes?.() || none;
@@ -1975,7 +1975,7 @@ async function decryptStd(bytes, pw) {
     if (!["None", "V2", "AESV2", "AESV3"].includes(cfm)) throw new Error("Unsupported crypt filter " + cfm);
     return cfm;
   };
-  const stmM = method("StmF"), strM = method("StrF");
+  const stmM = method("StmF"), strM = method("StrF"), effM = E.has(N("EFF")) ? method("EFF") : stmM;
 
   let key;
   if (R >= 5) {
@@ -2015,24 +2015,32 @@ async function decryptStd(bytes, pw) {
     else if (obj instanceof PDFArray) { for (let i = 0; i < obj.size(); i++) { const v = obj.get(i); if (isStr(v)) obj.set(i, await decStr(v, ref)); else if (v instanceof PDFDict || v instanceof PDFArray) await walk(v, ref); } }
   }
   const typeOf = s => nameOf(s.dict?.lookup?.(N("Type")));
+  /* attached files can use their own crypt filter (/EFF) */
+  const files = new Set();
+  for (const [, o] of ctx.enumerateIndirectObjects()) { const ef = o instanceof PDFDict && o.lookup(N("EF")); if (ef instanceof PDFDict) for (const [, v] of ef.entries()) if (v instanceof PDFRef) files.add(v.tag); }
   for (const [ref, obj] of ctx.enumerateIndirectObjects()) {
     if (ref === encRef) continue;
     if (obj instanceof PDFRawStream) {
       const t = typeOf(obj); if (t === "XRef") { ctx.delete(ref); continue; }
       if (t === "Metadata" && !encMeta) continue;
       const f = obj.dict.lookup(N("Filter")); if (nameOf(f) === "Crypt" || (f instanceof PDFArray && f.asArray().some(x => nameOf(x) === "Crypt"))) throw new Error("Per-stream crypt filters are not supported.");
-      await walk(obj.dict, ref); ctx.assign(ref, PDFRawStream.of(obj.dict, await dec(stmM, ref, obj.contents)));
+      await walk(obj.dict, ref); ctx.assign(ref, PDFRawStream.of(obj.dict, await dec(t === "EmbeddedFile" || files.has(ref.tag) ? effM : stmM, ref, obj.contents)));
     } else if (isStr(obj)) ctx.assign(ref, await decStr(obj, ref));
     else await walk(obj, ref);
   }
-  /* object streams carry no reference of their own, so match each to its "n g obj" header in file order */
+  /* object streams carry no reference of their own, so match each to its "n g obj" header in file order.
+     An incremental save can replace a packed object with a plain one later in the file; the later one is kept */
   if (packed.length) {
-    const heads = [...new TextDecoder("latin1").decode(bytes).matchAll(/(\d+)\s+(\d+)\s+obj\s*<<((?:(?!endobj|stream)[^])*?)>>\s*stream/g)].filter(m => /\/Type\s*\/ObjStm\b/.test(m[3]));
+    const text = new TextDecoder("latin1").decode(bytes), last = new Map(), loose = [...ctx.enumerateIndirectObjects()];
+    for (const m of text.matchAll(/(\d+)\s+(\d+)\s+obj\b/g)) last.set(`${+m[1]} ${+m[2]} R`, m.index);
+    const heads = [...text.matchAll(/(\d+)\s+(\d+)\s+obj\s*<<((?:(?!endobj|stream)[^])*?)>>\s*stream/g)].filter(m => /\/Type\s*\/ObjStm\b/.test(m[3]));
     if (heads.length !== packed.length) throw new Error("Could not place the object streams.");
     for (const [i, s] of packed.entries()) {
+      const lv = s.dict.get(N("Length")), len = lv instanceof PDFRef && ctx.lookup(lv), data = len instanceof PDFNumber && len.asNumber() - s.contents.length === 1 ? catBytes(s.contents, [13]) : s.contents;
       const ref = PDFRef.of(+heads[i][1], +heads[i][2]), n = (heads[i][3].match(/\/N\s+(\d+)/) || [])[1];
       if (n != null && +n !== s.dict.lookup(N("N"))?.asNumber?.()) throw new Error("Could not place the object streams.");
-      await forStream(PDFRawStream.of(s.dict, await dec(stmM, ref, s.contents))).parseIntoContext();
+      await forStream(PDFRawStream.of(s.dict, await dec(stmM, ref, data))).parseIntoContext();
+      for (const [r, o] of loose) if (last.get(r.tag) > heads[i].index) ctx.assign(r, o);
     }
   }
   if (encRef instanceof PDFRef) ctx.delete(encRef);
