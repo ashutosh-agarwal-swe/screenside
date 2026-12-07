@@ -76,8 +76,17 @@ function readExif(b) {
   }
   return {};
 }
-/* stop at the end-of-image marker: Motion Photos and others append a video or more pictures after it */
-const jpegEnd = (b, p) => { for (let i = p + 2; i + 1 < b.length; i++) if (b[i] === 0xFF && b[i + 1] === 0xD9) return i + 2; return b.length; };
+/* stop at the end-of-image marker: Motion Photos and others append a video or more pictures after it.
+   Marker segments between progressive scans are skipped by their length, so an FF D9 inside them is not taken for the end */
+const jpegEnd = (b, p) => {
+  for (;;) {
+    if (p + 4 > b.length) return b.length;
+    p += 2 + ((b[p + 2] << 8) | b[p + 3]);
+    while (p + 1 < b.length && !(b[p] === 0xFF && b[p + 1] !== 0 && b[p + 1] !== 0xFF && (b[p + 1] < 0xD0 || b[p + 1] > 0xD7))) p++;
+    if (p + 1 >= b.length) return b.length;
+    if (b[p + 1] === 0xD9) return p + 2;
+  }
+};
 function stripJpeg(b) {
   const parts = [b.subarray(0, 2)], dv = new DataView(b.buffer, b.byteOffset, b.byteLength);
   for (let p = 2; p + 4 <= b.length;) { const m = b[p + 1]; if (m === 0xDA) { parts.push(b.subarray(p, jpegEnd(b, p))); break; } const len = dv.getUint16(p + 2); if (!((m >= 0xE1 && m <= 0xED) || m === 0xEF || m === 0xFE)) parts.push(b.subarray(p, p + 2 + len)); p += 2 + len; }
