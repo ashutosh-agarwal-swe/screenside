@@ -1,7 +1,7 @@
 /* ---------- PDF password protection: standard security handler, V5 / R6, AES-256 ---------- */
 const catBytes = (...a) => { const o = new Uint8Array(a.reduce((n, x) => n + x.length, 0)); let p = 0; for (const x of a) { o.set(x, p); p += x.length; } return o; };
 const hexOf = b => Array.from(b, x => x.toString(16).padStart(2, "0")).join("");
-async function encryptPdf(bytes, userPw, ownerPw = userPw) {
+async function encryptPdf(bytes, userPw, ownerPw = userPw, P = -4) {
   const te = new TextEncoder(), pwb = p => te.encode(p.normalize("NFKC")).slice(0, 127), rnd = n => crypto.getRandomValues(new Uint8Array(n)), Z = new Uint8Array(16);
   const sha = async (alg, d) => new Uint8Array(await crypto.subtle.digest(alg, d));
   const cbc = async (key, iv, data, pad) => {
@@ -20,7 +20,7 @@ async function encryptPdf(bytes, userPw, ownerPw = userPw) {
     return k.slice(0, 32);
   }
   const doc = await PDFDocument.load(bytes, { updateMetadata: false }), ctx = doc.context;
-  const id = rnd(16), P = -4, fk = rnd(32), up = pwb(userPw), op = pwb(ownerPw), uvs = rnd(8), uks = rnd(8), ovs = rnd(8), oks = rnd(8);
+  const id = rnd(16), fk = rnd(32), up = pwb(userPw), op = pwb(ownerPw), uvs = rnd(8), uks = rnd(8), ovs = rnd(8), oks = rnd(8);
   const U = catBytes(await hash(up, uvs), uvs, uks), UE = await cbc(await hash(up, uks), Z, fk, false);
   const O = catBytes(await hash(op, ovs, U), ovs, oks), OE = await cbc(await hash(op, oks, U), Z, fk, false);
   const pm = new Uint8Array(16); new DataView(pm.buffer).setInt32(0, P, true); pm.set([255, 255, 255, 255, 84, 97, 100, 98], 4); pm.set(rnd(4), 12);

@@ -151,7 +151,7 @@ function buildHome() {
       h("span", {}, PUBLIC_BUILD ? "This page has no server, no account, no tracking and no storage. Its security policy blocks every outgoing connection, so even a faulty tool could not send a file anywhere. Close the tab and everything is gone."
         : "The tools run inside this page and upload nothing."))),
     h("div", { id: "homeBody", style: { display: "flex", flexDirection: "column", gap: "26px" } }),
-    h("p", { class: "missing", html: "<b>Not in this build.</b> Converting to PDF/A; HWP files; old binary .doc, .xls and .ppt files; share links, signature requests, accounts and cloud storage. Each needs a server, and a server would mean uploading your files." }),
+    h("p", { class: "missing", html: "<b>Not in this build.</b> HWP files; old binary .doc, .xls and .ppt files; share links, signature requests, accounts and cloud storage. Each needs a server, and a server would mean uploading your files." }),
     h("footer", { class: "foot" },
       SITE.kofi && h("div", {}, h("h3", {}, "Support, if you like"), h("p", {}, "Screenside is free and stays free. If it saved you time, you can ", h("a", { href: SITE.kofi, ...ext }, "leave a tip on Ko-fi"), ". This is entirely optional and unlocks nothing.")),
       mail && h("div", {}, h("h3", {}, "Request a feature"), h("p", {}, "Missing a tool, or found a file that breaks one? Email ", h("a", { href: "mailto:" + mail + "?subject=Screenside%20feature%20request" }, mail), ". Please do not attach private documents.")),
