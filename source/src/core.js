@@ -88,7 +88,7 @@ function repairStreams(doc) {
 }
 async function loadDoc(bytes) { try { return repairStreams(await PDFDocument.load(bytes)); } catch (e) { throw pdfError(e); } }
 async function openJs(bytes, password) {
-  try { return await pdfjsLib.getDocument({ data: bytes.slice(), password, ...PDFJS_EXTRA }).promise; }
+  try { return await pdfjsLib.getDocument({ data: bytes.slice(), password, isEvalSupported: false, ...PDFJS_EXTRA }).promise; }
   catch (e) {
     if (e?.name === "PasswordException") { const err = new Error(password ? "That password is not correct." : "This PDF needs a password."); err.code = "password"; throw err; }
     throw new Error("This PDF could not be opened. It may be damaged.");
@@ -366,11 +366,32 @@ async function subsetPdf(doc, indices) {
 }
 /* Which resource each content-stream operator draws, by the /Resources category its name is looked up in. */
 const RES_OPS = { Do: "XObject", Tf: "Font", gs: "ExtGState", sh: "Shading", cs: "ColorSpace", CS: "ColorSpace", scn: "Pattern", SCN: "Pattern", BDC: "Properties", DP: "Properties" };
+const STREAM_MAX_BYTES = 64 * 1024 * 1024;
+function decodeStreamBounded(s, limit = STREAM_MAX_BYTES) {
+  if (!(s instanceof PDFRawStream)) {
+    const b = s.getUnencodedContents ? s.getUnencodedContents() : s.getContents();
+    if (b.length > limit) throw new Error("Stream exceeds size limit.");
+    return b;
+  }
+  const st = PL.decodePDFRawStream(s);
+  if (typeof st.readBlock !== "function") {
+    const b = st.decode();
+    if (b.length > limit) throw new Error("Stream exceeds size limit.");
+    return b;
+  }
+  while (!st.eof) {
+    const prev = st.bufferLength;
+    st.readBlock();
+    if (st.bufferLength > limit) throw new Error("Stream exceeds size limit.");
+    if (st.bufferLength === prev && !st.eof) break;
+  }
+  return st.buffer.slice(0, st.bufferLength);
+}
 function streamData(s) {
-  if (!(s instanceof PDFRawStream)) return s.getUnencodedContents ? s.getUnencodedContents() : s.getContents();
+  if (!(s instanceof PDFRawStream)) return decodeStreamBounded(s);
   const parms = s.dict.lookup(PDFName.of("DecodeParms")), list = parms instanceof PDFArray ? parms.asArray().map(x => s.dict.context.lookup(x)) : [parms];
   for (const d of list) { const pr = d instanceof PDFDict && d.lookup(PDFName.of("Predictor")); if (pr instanceof PDFNumber && pr.asNumber() > 1) throw new Error("predictor"); }
-  return PL.decodePDFRawStream(s).decode();
+  return decodeStreamBounded(s);
 }
 /* calls add(category, name) for every resource name a content stream uses */
 function resourceNames(b, add, budget = { left: 32 * b.length + (1 << 20) }) {

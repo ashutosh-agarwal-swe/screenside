@@ -2,7 +2,8 @@
 const VIEWS = ["home", "tool", "organize", "editor"];
 App.show = v => { for (const n of VIEWS) $("v-" + n).classList.toggle("on", n === v); $("allTools").hidden = v === "home"; };
 App.go = () => {
-  const id = decodeURIComponent(location.hash.slice(1)) || "home", t = TOOL[id], files = App.pending; App.pending = null; App.route = t ? id : "home";
+  let id = "home"; try { id = decodeURIComponent(location.hash.slice(1)) || "home"; } catch {}
+  const t = Object.hasOwn(TOOL, id) ? TOOL[id] : null, files = App.pending; App.pending = null; App.route = t ? id : "home";
   if (!t) { App.show("home"); return; }
   if (t.link) { location.href = t.link; return; }
   if (t.view === "organize") { App.show("organize"); App.organize.enter(files); return; }

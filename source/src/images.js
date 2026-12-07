@@ -62,41 +62,84 @@ imgTool({ id: "rotate-image", name: "Rotate and Flip Image", icon: "rotR", keys:
 /* EXIF: just enough of TIFF to show what a photo gives away */
 function readExif(b) {
   if (b[0] !== 0xFF || b[1] !== 0xD8) return null; const dv = new DataView(b.buffer, b.byteOffset, b.byteLength);
-  for (let p = 2; p + 4 < b.length;) {
-    if (b[p] !== 0xFF) return null; const m = b[p + 1], len = dv.getUint16(p + 2);
-    if (m === 0xE1 && String.fromCharCode(...b.subarray(p + 4, p + 8)) === "Exif") {
-      const t = p + 10, le = dv.getUint16(t) === 0x4949, u16 = o => dv.getUint16(t + o, le), u32 = o => dv.getUint32(t + o, le), out = {};
+  for (let p = 2; p + 2 <= b.length;) {
+    while (p + 1 < b.length && b[p] === 0xFF && b[p + 1] === 0xFF) p++;
+    if (p + 1 >= b.length || b[p] !== 0xFF) return null; const m = b[p + 1];
+    if (m === 0xDA || m === 0xD9) break;
+    if ((m >= 0xD0 && m <= 0xD7) || m === 0x01) { p += 2; continue; }
+    if (p + 4 > b.length) break;
+    const len = dv.getUint16(p + 2); if (len < 2 || p + 2 + len > b.length) break;
+    if (m === 0xE1 && len >= 16 && String.fromCharCode(...b.subarray(p + 4, p + 8)) === "Exif") {
+      const t = p + 10, end = p + 2 + len, le = dv.getUint16(t) === 0x4949;
+      const u16 = o => { if (o < 0 || t + o + 2 > end) throw 0; return dv.getUint16(t + o, le); };
+      const u32 = o => { if (o < 0 || t + o + 4 > end) throw 0; return dv.getUint32(t + o, le); };
+      const out = {};
       const TAGS = { 0x10F: "Camera maker", 0x110: "Camera model", 0x112: "Orientation", 0x131: "Software", 0x132: "Changed", 0x13B: "Artist", 0x8298: "Copyright", 0x9003: "Taken", 0xA434: "Lens", 0xA431: "Camera serial number", 0x8769: "exif", 0x8825: "gps", 0x1: "latRef", 0x2: "lat", 0x3: "lonRef", 0x4: "lon", 0x6: "Altitude" };
-      const val = (type, n, off) => { const at = n * ({ 1: 1, 2: 1, 3: 2, 4: 4, 5: 8, 7: 1, 10: 8 }[type] || 1) > 4 ? u32(off) : off - t;
-        if (type === 2) return String.fromCharCode(...b.subarray(t + at, t + at + n)).replace(/\0.*$/, "").trim();
+      const val = (type, n, off) => {
+        const sz = { 1: 1, 2: 1, 3: 2, 4: 4, 5: 8, 7: 1, 10: 8 }[type] || 1;
+        if (n > 4096) return null;
+        const at = n * sz > 4 ? u32(off) : off;
+        if (at < 0 || t + at + n * sz > end) return null;
+        if (type === 2) return new TextDecoder("latin1").decode(b.subarray(t + at, t + at + n)).replace(/\0.*$/, "").trim();
         if (type === 3) return u16(at); if (type === 4) return u32(at);
-        if (type === 5 || type === 10) return Array.from({ length: n }, (_, i) => u32(at + 8 * i) / (u32(at + 8 * i + 4) || 1)); return null; };
-      const ifd = (o, depth) => { if (depth > 3 || o + 2 > b.length - t) return; const n = u16(o); for (let i = 0; i < n; i++) { const e = o + 2 + 12 * i, tag = u16(e), name = TAGS[tag]; if (!name) continue; const v = val(u16(e + 2), u32(e + 4), t + e + 8); if (name === "exif" || name === "gps") ifd(v, depth + 1); else out[name] = v; } };
+        if (type === 5 || type === 10) return Array.from({ length: n }, (_, i) => u32(at + 8 * i) / (u32(at + 8 * i + 4) || 1)); return null;
+      };
+      const ifd = (o, depth) => {
+        if (depth > 3 || o < 0 || t + o + 2 > end) return;
+        const n = Math.min(u16(o), 512);
+        for (let i = 0; i < n; i++) {
+          const e = o + 2 + 12 * i; if (t + e + 12 > end) break;
+          const tag = u16(e), name = TAGS[tag]; if (!name) continue;
+          const v = val(u16(e + 2), u32(e + 4), e + 8);
+          if (v == null) continue;
+          if (name === "exif" || name === "gps") ifd(v, depth + 1); else out[name] = v;
+        }
+      };
       try { ifd(u32(4), 0); } catch {} return out;
     }
-    if (m === 0xDA) break; p += 2 + len;
+    p += 2 + len;
   }
   return {};
 }
-/* stop at the end-of-image marker: Motion Photos and others append a video or more pictures after it.
-   Marker segments between progressive scans are skipped by their length, so an FF D9 inside them is not taken for the end */
-const jpegEnd = (b, p) => {
-  for (;;) {
-    if (p + 4 > b.length) return b.length;
-    p += 2 + ((b[p + 2] << 8) | b[p + 3]);
-    while (p + 1 < b.length && !(b[p] === 0xFF && b[p + 1] !== 0 && b[p + 1] !== 0xFF && (b[p + 1] < 0xD0 || b[p + 1] > 0xD7))) p++;
-    if (p + 1 >= b.length) return b.length;
-    if (b[p + 1] === 0xD9) return p + 2;
-  }
-};
+/* strip APP/COM metadata across all scans (including progressive JPEGs) and drop anything appended after EOI */
 function stripJpeg(b) {
+  if (b.length < 4 || b[0] !== 0xFF || b[1] !== 0xD8) return null;
   const parts = [b.subarray(0, 2)], dv = new DataView(b.buffer, b.byteOffset, b.byteLength);
-  for (let p = 2; p + 4 <= b.length;) { const m = b[p + 1]; if (m === 0xDA) { parts.push(b.subarray(p, jpegEnd(b, p))); break; } const len = dv.getUint16(p + 2); if (!((m >= 0xE1 && m <= 0xED) || m === 0xEF || m === 0xFE)) parts.push(b.subarray(p, p + 2 + len)); p += 2 + len; }
+  for (let p = 2; p + 2 <= b.length;) {
+    while (p + 1 < b.length && b[p] === 0xFF && b[p + 1] === 0xFF) p++;
+    if (p + 1 >= b.length || b[p] !== 0xFF) return null;
+    const m = b[p + 1];
+    if (m === 0xD9) { parts.push(b.subarray(p, p + 2)); break; }
+    if ((m >= 0xD0 && m <= 0xD7) || m === 0x01) { parts.push(b.subarray(p, p + 2)); p += 2; continue; }
+    if (p + 4 > b.length) return null;
+    const len = dv.getUint16(p + 2); if (len < 2 || p + 2 + len > b.length) return null;
+    if (m === 0xDA) {
+      let q = p + 2 + len;
+      while (q + 1 < b.length) {
+        if (b[q] !== 0xFF) { q++; continue; }
+        let r = q; while (r + 1 < b.length && b[r + 1] === 0xFF) r++;
+        const next = b[r + 1];
+        if (next === 0 || (next >= 0xD0 && next <= 0xD7)) { q = r + 2; continue; }
+        q = r; break;
+      }
+      parts.push(b.subarray(p, q)); p = q; continue;
+    }
+    if (!((m >= 0xE1 && m <= 0xED) || m === 0xEF || m === 0xFE)) parts.push(b.subarray(p, p + 2 + len));
+    p += 2 + len;
+  }
   const out = new Uint8Array(parts.reduce((n, x) => n + x.length, 0)); let o = 0; for (const x of parts) { out.set(x, o); o += x.length; } return out;
 }
+const PNG_KEEP = new Set(["IHDR", "PLTE", "IDAT", "IEND", "tRNS", "gAMA", "cHRM", "sRGB", "bKGD", "sBIT", "acTL", "fcTL", "fdAT"]);
 function stripPng(b) {
-  if (b[1] !== 0x50 || b[2] !== 0x4E) return null; const dv = new DataView(b.buffer, b.byteOffset, b.byteLength), parts = [b.subarray(0, 8)];
-  for (let p = 8; p + 12 <= b.length;) { const len = dv.getUint32(p), type = String.fromCharCode(...b.subarray(p + 4, p + 8)); if (!["tEXt", "zTXt", "iTXt", "eXIf", "tIME"].includes(type)) parts.push(b.subarray(p, p + 12 + len)); p += 12 + len; if (type === "IEND") break; }
+  const sig = [0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A];
+  if (b.length < 8 || sig.some((x, i) => b[i] !== x)) return null;
+  const dv = new DataView(b.buffer, b.byteOffset, b.byteLength), parts = [b.subarray(0, 8)];
+  for (let p = 8; p + 12 <= b.length;) {
+    const len = dv.getUint32(p); if (p + 12 + len > b.length) return null;
+    const type = String.fromCharCode(...b.subarray(p + 4, p + 8));
+    if (PNG_KEEP.has(type)) parts.push(b.subarray(p, p + 12 + len));
+    p += 12 + len; if (type === "IEND") break;
+  }
   const out = new Uint8Array(parts.reduce((n, x) => n + x.length, 0)); let o = 0; for (const x of parts) { out.set(x, o); o += x.length; } return out;
 }
 const gps = (v, ref) => Array.isArray(v) ? ((v[0] + v[1] / 60 + v[2] / 3600) * (/[SW]/.test(ref) ? -1 : 1)).toFixed(6) : null;
