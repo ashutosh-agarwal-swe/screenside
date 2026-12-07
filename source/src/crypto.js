@@ -98,7 +98,7 @@ async function decryptStd(bytes, pw) {
     if (!["None", "V2", "AESV2", "AESV3"].includes(cfm)) throw new Error("Unsupported crypt filter " + cfm);
     return cfm;
   };
-  const stmM = method("StmF"), strM = method("StrF");
+  const stmM = method("StmF"), strM = method("StrF"), effM = E.has(N("EFF")) ? method("EFF") : stmM;
 
   let key;
   if (R >= 5) {
@@ -138,13 +138,16 @@ async function decryptStd(bytes, pw) {
     else if (obj instanceof PDFArray) { for (let i = 0; i < obj.size(); i++) { const v = obj.get(i); if (isStr(v)) obj.set(i, await decStr(v, ref)); else if (v instanceof PDFDict || v instanceof PDFArray) await walk(v, ref); } }
   }
   const typeOf = s => nameOf(s.dict?.lookup?.(N("Type")));
+  /* attached files can use their own crypt filter (/EFF) */
+  const files = new Set();
+  for (const [, o] of ctx.enumerateIndirectObjects()) { const ef = o instanceof PDFDict && o.lookup(N("EF")); if (ef instanceof PDFDict) for (const [, v] of ef.entries()) if (v instanceof PDFRef) files.add(v.tag); }
   for (const [ref, obj] of ctx.enumerateIndirectObjects()) {
     if (ref === encRef) continue;
     if (obj instanceof PDFRawStream) {
       const t = typeOf(obj); if (t === "XRef") { ctx.delete(ref); continue; }
       if (t === "Metadata" && !encMeta) continue;
       const f = obj.dict.lookup(N("Filter")); if (nameOf(f) === "Crypt" || (f instanceof PDFArray && f.asArray().some(x => nameOf(x) === "Crypt"))) throw new Error("Per-stream crypt filters are not supported.");
-      await walk(obj.dict, ref); ctx.assign(ref, PDFRawStream.of(obj.dict, await dec(stmM, ref, obj.contents)));
+      await walk(obj.dict, ref); ctx.assign(ref, PDFRawStream.of(obj.dict, await dec(t === "EmbeddedFile" || files.has(ref.tag) ? effM : stmM, ref, obj.contents)));
     } else if (isStr(obj)) ctx.assign(ref, await decStr(obj, ref));
     else await walk(obj, ref);
   }
