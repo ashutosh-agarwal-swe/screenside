@@ -85,7 +85,7 @@ async function decryptStd(bytes, pw) {
   /* pdf-lib cannot read encrypted object streams, so collect them and unpack them after decrypting */
   const packed = [], OSP = PL.PDFObjectStreamParser, forStream = OSP.forStream;
   OSP.forStream = s => (packed.push(s), { parseIntoContext: async () => {} });
-  let doc; try { doc = await PDFDocument.load(bytes, { ignoreEncryption: true, updateMetadata: false }); } finally { OSP.forStream = forStream; }
+  let doc; try { doc = repairStreams(await PDFDocument.load(bytes, { ignoreEncryption: true, updateMetadata: false })); } finally { OSP.forStream = forStream; }
   const ctx = doc.context, encRef = ctx.trailerInfo.Encrypt, E = ctx.lookup(encRef);
   if (!(E instanceof PDFDict) || nameOf(E.lookup(N("Filter"))) !== "Standard") throw new Error("Not a standard password handler.");
   const num = (k, d) => E.lookup(N(k))?.asNumber?.() ?? d, str = k => E.lookup(N(k))?.asBytes?.() || none;
@@ -153,9 +153,10 @@ async function decryptStd(bytes, pw) {
     const heads = [...new TextDecoder("latin1").decode(bytes).matchAll(/(\d+)\s+(\d+)\s+obj\s*<<((?:(?!endobj|stream)[^])*?)>>\s*stream/g)].filter(m => /\/Type\s*\/ObjStm\b/.test(m[3]));
     if (heads.length !== packed.length) throw new Error("Could not place the object streams.");
     for (const [i, s] of packed.entries()) {
+      const lv = s.dict.get(N("Length")), len = lv instanceof PDFRef && ctx.lookup(lv), data = len instanceof PDFNumber && len.asNumber() - s.contents.length === 1 ? catBytes(s.contents, [13]) : s.contents;
       const ref = PDFRef.of(+heads[i][1], +heads[i][2]), n = (heads[i][3].match(/\/N\s+(\d+)/) || [])[1];
       if (n != null && +n !== s.dict.lookup(N("N"))?.asNumber?.()) throw new Error("Could not place the object streams.");
-      await forStream(PDFRawStream.of(s.dict, await dec(stmM, ref, s.contents))).parseIntoContext();
+      await forStream(PDFRawStream.of(s.dict, await dec(stmM, ref, data))).parseIntoContext();
     }
   }
   if (encRef instanceof PDFRef) ctx.delete(encRef);
