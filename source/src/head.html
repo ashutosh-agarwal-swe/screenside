@@ -15,7 +15,7 @@
   /* Palette: dark blue, gold, signal red, silver, army green. */
   --desk: #e9ebef; --panel: #ffffff; --ink: #101b3f; --muted: #5a6274; --line: #c7ccd6;
   --accent: #16296b; --accent-ink: #ffffff; --accent-soft: #dfe4f4; --danger: #c8102e; --good: #4b5320; --gold: #c79a1b; --navy: #0f1b45; --paper: #ffffff;
-  --c-org: #16296b; --c-conv: #94700a; --c-edit: #4b5320; --c-sec: #c8102e;
+  --c-org: #16296b; --c-conv: #94700a; --c-edit: #4b5320; --c-sec: #c8102e; --c-img: #5b6478; --c-text: #1f5f8b; --c-dev: #3d4a2f;
   --sheet-shadow: 0 1px 2px rgba(16,27,63,.18), 0 6px 16px rgba(16,27,63,.10);
   --font-display: "Bricolage Grotesque", "Trebuchet MS", system-ui, sans-serif;
   --font-body: "IBM Plex Sans", system-ui, -apple-system, "Segoe UI", sans-serif;
@@ -28,7 +28,7 @@
     color-scheme: dark;
     --desk: #0a1024; --panel: #131b36; --ink: #e9ecf3; --muted: #a9b0c0; --line: #283256;
     --accent: #e0b83c; --accent-ink: #0a1024; --accent-soft: #2a2f4d; --danger: #ff5c72; --good: #a9b56b; --gold: #e0b83c; --navy: #0c1432; --paper: #f4f5f8;
-    --c-org: #8ea2ff; --c-conv: #e0b83c; --c-edit: #a9b56b; --c-sec: #ff5c72;
+    --c-org: #8ea2ff; --c-conv: #e0b83c; --c-edit: #a9b56b; --c-sec: #ff5c72; --c-img: #b8c0d0; --c-text: #7fc0ea; --c-dev: #c3cf8a;
     --sheet-shadow: 0 1px 2px rgba(0,0,0,.5), 0 8px 20px rgba(0,0,0,.35);
   }
 }
@@ -36,7 +36,7 @@
   color-scheme: dark;
   --desk: #0a1024; --panel: #131b36; --ink: #e9ecf3; --muted: #a9b0c0; --line: #283256;
   --accent: #e0b83c; --accent-ink: #0a1024; --accent-soft: #2a2f4d; --danger: #ff5c72; --good: #a9b56b; --gold: #e0b83c; --navy: #0c1432; --paper: #f4f5f8;
-  --c-org: #8ea2ff; --c-conv: #e0b83c; --c-edit: #a9b56b; --c-sec: #ff5c72;
+  --c-org: #8ea2ff; --c-conv: #e0b83c; --c-edit: #a9b56b; --c-sec: #ff5c72; --c-img: #b8c0d0; --c-text: #7fc0ea; --c-dev: #c3cf8a;
   --sheet-shadow: 0 1px 2px rgba(0,0,0,.5), 0 8px 20px rgba(0,0,0,.35);
 }
 
@@ -152,6 +152,22 @@ svg.i { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-widt
 .pill.found { background: color-mix(in srgb, var(--gold) 28%, transparent); color: var(--ink); }
 .pill.none { background: color-mix(in srgb, var(--good) 20%, transparent); color: var(--good); }
 .pill.error { background: color-mix(in srgb, var(--danger) 16%, transparent); color: var(--danger); }
+.uins { display: grid; grid-template-columns: repeat(var(--n, 1), minmax(0, 1fr)); gap: 12px; }
+@media (max-width: 760px) { .uins { grid-template-columns: 1fr; } }
+textarea.uin, textarea.uout { width: 100%; min-height: 220px; font: 13px/1.5 var(--font-mono); border: 1px solid var(--line); border-radius: 8px; padding: 10px; background: var(--panel); resize: vertical; }
+textarea.uout { background: var(--desk); }
+.uextra:empty { display: none; }
+.uextra { display: flex; flex-direction: column; gap: 10px; }
+table.kv { border-collapse: collapse; width: 100%; }
+table.kv th { text-align: left; color: var(--muted); font-weight: 500; padding: 4px 12px 4px 0; vertical-align: top; white-space: nowrap; width: 1%; }
+table.kv td { font-family: var(--font-mono); font-size: 13px; padding: 4px 8px 4px 0; overflow-wrap: anywhere; vertical-align: top; }
+table.kv td:last-child:has(.btn) { width: 1%; }
+.btn.small { height: 28px; padding: 0 8px; font-size: 12px; }
+.dins { background: color-mix(in srgb, var(--good) 28%, transparent); text-decoration: none; }
+.ddel { background: color-mix(in srgb, var(--danger) 22%, transparent); }
+.swatch { height: 64px; border-radius: 8px; border: 1px solid var(--line); display: flex; align-items: center; justify-content: center; font: 600 18px var(--font-body); }
+.imgprev { display: flex; gap: 10px; flex-wrap: wrap; }
+.imgprev img, .imgprev canvas { max-width: 100%; max-height: 320px; border-radius: 6px; border: 1px solid var(--line); background: repeating-conic-gradient(#ccc 0 25%, #fff 0 50%) 0 0 / 16px 16px; }
 .textout { white-space: pre-wrap; background: var(--desk); border-radius: 8px; padding: 12px; max-height: 420px; overflow: auto; font-size: 14px; line-height: 1.5; }
 .chat { display: flex; flex-direction: column; gap: 10px; }
 .chat .log { display: flex; flex-direction: column; gap: 10px; max-height: 420px; overflow-y: auto; padding: 2px; }
@@ -278,7 +294,7 @@ body.filedrag .dropveil.on { display: grid; }
 
 <header class="top">
   <a class="brand" href="#home"><b>Screenside</b></a>
-  <span class="tagline">PDF tools that run on your side of the screen</span>
+  <span class="tagline">Tools that run on your side of the screen</span>
   <a class="btn" id="allTools" href="#home" hidden>All tools</a>
 </header>
 
