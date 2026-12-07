@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Screenside PDF Tools</title>
 <meta name="referrer" content="no-referrer">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-ROtSdwto4Pab6JoPMvTYStzLm//IrHFsIzU5/ct5kMY=' 'wasm-unsafe-eval' blob:; worker-src blob:; child-src blob:; style-src 'unsafe-inline'; img-src blob: data:; connect-src 'none'; font-src 'none'; media-src 'none'; object-src 'none'; frame-src 'none'; manifest-src 'none'; form-action 'none'; base-uri 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-5fBvMBHC8/4uY1MNUyjLRnDbU1tHvYjnbW3y89lIBCU=' 'wasm-unsafe-eval' blob:; worker-src blob:; child-src blob:; style-src 'unsafe-inline'; img-src blob: data:; connect-src 'none'; font-src 'none'; media-src 'none'; object-src 'none'; frame-src 'none'; manifest-src 'none'; form-action 'none'; base-uri 'none'">
 <style>
 /* Layout idea: a light table. One fixed header, then a single view at a time: tool shelf, tool bench, page desk or page editor. */
 :root {
@@ -800,9 +800,24 @@ async function subsetPdf(doc, indices) {
 const RES_OPS = { Do: "XObject", Tf: "Font", gs: "ExtGState", sh: "Shading", cs: "ColorSpace", CS: "ColorSpace", scn: "Pattern", SCN: "Pattern", BDC: "Properties", DP: "Properties" };
 const STREAM_MAX_BYTES = 64 * 1024 * 1024;
 function decodeStreamBounded(s, limit = STREAM_MAX_BYTES) {
-  const b = s instanceof PDFRawStream ? PL.decodePDFRawStream(s).getBytes(limit + 1) : (s.getUnencodedContents ? s.getUnencodedContents() : s.getContents());
-  if (b.length > limit) throw new Error("Stream exceeds size limit.");
-  return b;
+  if (!(s instanceof PDFRawStream)) {
+    const b = s.getUnencodedContents ? s.getUnencodedContents() : s.getContents();
+    if (b.length > limit) throw new Error("Stream exceeds size limit.");
+    return b;
+  }
+  const st = PL.decodePDFRawStream(s);
+  if (typeof st.readBlock !== "function") {
+    const b = st.decode();
+    if (b.length > limit) throw new Error("Stream exceeds size limit.");
+    return b;
+  }
+  while (!st.eof) {
+    const prev = st.bufferLength;
+    st.readBlock();
+    if (st.bufferLength > limit) throw new Error("Stream exceeds size limit.");
+    if (st.bufferLength === prev && !st.eof) break;
+  }
+  return st.buffer.slice(0, st.bufferLength);
 }
 function streamData(s) {
   if (!(s instanceof PDFRawStream)) return decodeStreamBounded(s);
@@ -3618,13 +3633,13 @@ if (!OCR_EMBEDDED) {
         if (!it.str) { if (it.hasEOL) cur = null; continue; }
         const t = pdfjsLib.Util.transform(vp.transform, it.transform), len = Math.hypot(t[0], t[1]) || 1, ux = t[0] / len, uy = t[1] / len, vx = t[2], vy = t[3];
         const W = it.width * k || len * it.str.length * 0.5, H = Math.hypot(vx, vy) || len;
+        if (/^\s+$/.test(it.str) && W >= H * 2) { cur = null; continue; }
         const prev = cur?.spans[cur.spans.length - 1];
-        const sameLine = prev && prev.it.dir === it.dir && Math.abs((t[4] - prev.t[4]) * (-prev.uy) + (t[5] - prev.t[5]) * prev.ux) < Math.max(prev.H, H) * 0.5;
+        const gap = prev ? (t[4] - (prev.t[4] + prev.ux * prev.W)) * prev.ux + (t[5] - (prev.t[5] + prev.uy * prev.W)) * prev.uy : 0;
+        const maxH = prev ? Math.max(prev.H, H) : H;
+        const sameLine = prev && prev.it.dir === it.dir && Math.abs((t[4] - prev.t[4]) * (-prev.uy) + (t[5] - prev.t[5]) * prev.ux) < maxH * 0.5 && gap > -maxH * 0.5 && gap < maxH * 2;
         if (!sameLine) lines.push(cur = { str: "", spans: [] });
-        else if (!/\s$/.test(cur.str) && !/^\s/.test(it.str)) {
-          const gap = (t[4] - (prev.t[4] + prev.ux * prev.W)) * prev.ux + (t[5] - (prev.t[5] + prev.uy * prev.W)) * prev.uy;
-          if (gap > Math.min(prev.H, H) * 0.25) cur.str += " ";
-        }
+        else if (!/\s$/.test(cur.str) && !/^\s/.test(it.str) && gap > Math.min(prev.H, H) * 0.25) cur.str += " ";
         const s = cur.str.length; cur.str += it.str;
         cur.spans.push({ s, e: cur.str.length, it, t, ux, uy, vx, vy, W, H });
         if (it.hasEOL) cur = null;
@@ -7525,7 +7540,7 @@ function stripJpeg(b) {
   }
   const out = new Uint8Array(parts.reduce((n, x) => n + x.length, 0)); let o = 0; for (const x of parts) { out.set(x, o); o += x.length; } return out;
 }
-const PNG_KEEP = new Set(["IHDR", "PLTE", "IDAT", "IEND", "tRNS", "gAMA", "cHRM", "sRGB", "bKGD", "sBIT"]);
+const PNG_KEEP = new Set(["IHDR", "PLTE", "IDAT", "IEND", "tRNS", "gAMA", "cHRM", "sRGB", "bKGD", "sBIT", "acTL", "fcTL", "fdAT"]);
 function stripPng(b) {
   const sig = [0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A];
   if (b.length < 8 || sig.some((x, i) => b[i] !== x)) return null;
