@@ -12,17 +12,18 @@ const acceptText = t => t.accept.includes("*") ? "PDF, images, Office and text f
 const bytesOf = async e => e.bytes || (e.bytes = await readBytes(e.file));
 const freshDoc = async e => loadDoc(await bytesOf(e));
 
-const TV = { t: null, files: [], opts: {}, out: null, err: "", busy: false, dyn: null, statusEl: null, x: {} };
+/* gen changes whenever the open tool session ends (another tool, the same tool again, home); rev whenever its inputs change.
+   Async work captures both and drops its result if either moved on. */
+const TV = { t: null, files: [], opts: {}, out: null, err: "", busy: false, dyn: null, statusEl: null, x: {}, gen: 0, rev: 0 };
 function openTool(t, files) {
-  Object.assign(TV, { t, files: [], opts: {}, out: null, err: "", busy: false, dyn: null, x: {} });
+  Object.assign(TV, { t, files: [], opts: {}, out: null, err: "", busy: false, dyn: null, x: {}, loading: false, gen: TV.gen + 1 });
   for (const o of t.options || []) if (o.id) TV.opts[o.id] = o.default;
   Object.assign(TV.opts, t.preset || {});
   drawBench(); if (files?.length) tvAdd(files);
 }
 async function prepPdf(e, t) {
-  e.bytes = await readBytes(e.file);
-  try { e.doc = await loadDoc(e.bytes); e.pages = e.doc.getPageCount(); }
-  catch (err) { if (err.code === "encrypted" && t.allowLocked) e.locked = true; else e.err = err.message; }
+  try { e.bytes = await readBytes(e.file); e.doc = await loadDoc(e.bytes); e.pages = e.doc.getPageCount(); }
+  catch (err) { if (err?.code === "encrypted" && t.allowLocked) e.locked = true; else e.err = err?.message || "This file could not be read."; }
 }
 async function tvAdd(list) {
   const t = TV.t; let added = 0;
@@ -32,14 +33,19 @@ async function tvAdd(list) {
     if (!t.multi) TV.files = [];
     TV.files.push({ file: f, name: f.name, size: f.size, kind }); added++;
   }
-  if (!added) return;
+  if (added) tvPrep();
+}
+/* (Re)loads the current file list; a file-list edit while loading restarts it, so the latest call always clears TV.loading. */
+async function tvPrep() {
+  const t = TV.t, gen = TV.gen, rev = ++TV.rev, files = TV.files, live = () => TV.gen === gen && TV.rev === rev;
   TV.out = null; TV.err = ""; TV.dyn = null; TV.x = {}; TV.loading = true; drawBench();
-  await Promise.all(TV.files.filter(e => e.kind === "pdf" && !e.bytes).map(e => prepPdf(e, t)));
-  if (TV.t !== t) return;
-  if (t.prepare && TV.files.every(e => !e.err)) { try { TV.dyn = await t.prepare(TV.files, TV.opts); } catch (e) { TV.err = e.message; } }
-  if (TV.t !== t) return;
+  try {
+    await Promise.all(files.filter(e => e.kind === "pdf" && (e.prep || !e.bytes)).map(e => e.prep ||= prepPdf(e, t)));
+    if (live() && t.prepare && files.every(e => !e.err)) { const opts = { ...TV.opts }; try { const dyn = await t.prepare(files, opts); if (live()) TV.dyn = dyn; } finally { if (live()) Object.assign(TV.opts, opts); } }
+  } catch (e) { if (live()) TV.err = e?.message || String(e); }
+  if (!live()) return;
   TV.loading = false;
-  if (t.editor && TV.files[0] && !TV.files[0].err) return App.editor.open(t, TV.files[0]);
+  if (t.editor && files[0] && !files[0].err && !TV.err) return App.editor.open(t, files[0]);
   drawBench();
 }
 function pickFiles(camera) { const i = $("toolFile"); i.accept = acceptAttr(TV.t); i.multiple = !!TV.t.multi && !camera; camera ? i.setAttribute("capture", "environment") : i.removeAttribute("capture"); i.value = ""; i.click(); }
@@ -47,6 +53,7 @@ function canShare(f) { try { return !!navigator.canShare?.({ files: [new File([f
 async function shareFile(f) { try { await navigator.share({ files: [new File([f.blob], f.name, { type: f.blob.type })], title: f.name }); } catch (e) { if (e?.name !== "AbortError") toast("Sharing is not available here. Download the file instead."); } }
 $("toolFile").addEventListener("change", e => tvAdd([...e.target.files]));
 const progress = msg => { if (TV.statusEl) TV.statusEl.textContent = msg; };
+const inputsChanged = () => { if (TV.loading) return tvPrep(); TV.rev++; TV.out = null; };
 function normOut(res) {
   const o = Array.isArray(res) ? { files: res } : res;
   o.files = (o.files || []).map(f => { const blob = toBlob(f.data, MIME[extOf(f.name)]); return { ...f, blob, size: blob.size }; });
@@ -55,9 +62,11 @@ function normOut(res) {
 async function tvRun() {
   const t = TV.t; if (TV.busy) return;
   if (TV.files.length < (t.min || 1)) { TV.err = `Add at least ${t.min} files.`; return drawBench(); }
+  const gen = TV.gen, rev = TV.rev, job = { files: [...TV.files], opts: { ...TV.opts }, dyn: TV.dyn, x: TV.x };
+  const mine = () => TV.gen === gen && TV.rev === rev;
   TV.busy = true; TV.err = ""; TV.out = null; drawBench(); progress("Working…"); await sleep0();
-  try { const res = await t.run({ files: TV.files, opts: TV.opts, progress, dyn: TV.dyn, x: TV.x }); if (TV.t !== t) return; TV.out = normOut(res); }
-  catch (e) { console.warn(e); if (TV.t !== t) return; TV.err = e?.message || String(e); }
+  try { const res = await t.run({ ...job, progress: msg => { if (mine()) progress(msg); } }); if (TV.gen !== gen) return; if (mine()) TV.out = normOut(res); }
+  catch (e) { console.warn(e); if (TV.gen !== gen) return; if (mine()) TV.err = e?.message || String(e); }
   TV.busy = false; drawBench();
 }
 function tvFinish(res) { TV.out = normOut(res); TV.err = ""; App.show("tool"); drawBench(); }
@@ -88,9 +97,9 @@ function drawBench() {
     const rows = TV.files.map((e, i) => h("div", { class: "frow" },
       h("span", { class: "nm", title: e.name }, e.name),
       e.err ? h("span", { class: "er" }, e.err) : h("span", { class: "mt" }, fmtSize(e.size) + (e.pages ? ` · ${e.pages} page${e.pages === 1 ? "" : "s"}` : "") + (e.locked ? " · locked" : "")),
-      t.multi && TV.files.length > 1 && [h("button", { class: "x", title: "Move up", "aria-label": "Move up", disabled: i === 0, html: ic("up"), onclick: () => { TV.files.splice(i - 1, 0, TV.files.splice(i, 1)[0]); TV.out = null; drawBench(); } }),
-        h("button", { class: "x", title: "Move down", "aria-label": "Move down", disabled: i === TV.files.length - 1, html: ic("dn"), onclick: () => { TV.files.splice(i + 1, 0, TV.files.splice(i, 1)[0]); TV.out = null; drawBench(); } })],
-      h("button", { class: "x", title: "Remove", "aria-label": "Remove " + e.name, html: ic("x"), onclick: () => { TV.files.splice(i, 1); TV.out = null; TV.dyn = null; drawBench(); } })));
+      t.multi && TV.files.length > 1 && [h("button", { class: "x", title: "Move up", "aria-label": "Move up", disabled: i === 0, html: ic("up"), onclick: () => { TV.files.splice(i - 1, 0, TV.files.splice(i, 1)[0]); inputsChanged(); drawBench(); } }),
+        h("button", { class: "x", title: "Move down", "aria-label": "Move down", disabled: i === TV.files.length - 1, html: ic("dn"), onclick: () => { TV.files.splice(i + 1, 0, TV.files.splice(i, 1)[0]); inputsChanged(); drawBench(); } })],
+      h("button", { class: "x", title: "Remove", "aria-label": "Remove " + e.name, html: ic("x"), onclick: () => { TV.files.splice(i, 1); inputsChanged(); TV.dyn = null; drawBench(); } })));
     kids.push(h("div", { class: "panel" }, h("h3", {}, t.listTitle || (t.multi ? "Files, in output order" : "File")), rows,
       h("div", { class: "runrow" }, t.camera && h("button", { class: "btn", html: ic("scan") + "Take another photo", onclick: () => pickFiles(true) }), h("button", { class: "btn", html: ic("plus") + (t.multi ? "Add more" : "Choose another file"), onclick: () => pickFiles() }))));
     const blocked = TV.files.some(e => e.err) || TV.loading;
@@ -148,10 +157,10 @@ function buildHome() {
     h("div", { class: "hero" }, h("div", {}, h("h1", {}, "Screenside"), h("p", {}, TOOLS.length + " tools for PDFs, pictures, text and code")),
       h("input", { class: "search", id: "search", type: "search", placeholder: "Find a tool", "aria-label": "Find a tool", oninput: e => drawHome(e.target.value) })),
     h("div", { class: "shield", html: ic("lock") }, h("div", {}, h("b", {}, PUBLIC_BUILD ? "Your files cannot leave this device" : "Your files stay on this device"),
-      h("span", {}, PUBLIC_BUILD ? "This page has no server, no account, no tracking and no storage. Its security policy blocks every outgoing connection, so even a faulty tool could not send a file anywhere. Close the tab and everything is gone."
+      h("span", {}, PUBLIC_BUILD ? "This page has no server, no account, no tracking and no storage. Its security policy blocks every connection the page itself could open, so even a faulty tool could not send a file anywhere. A file leaves only when you send it: by downloading it, by using Share, or by attaching it to an email yourself. Close the tab and everything is gone."
         : "The tools run inside this page and upload nothing."))),
     h("div", { id: "homeBody", style: { display: "flex", flexDirection: "column", gap: "26px" } }),
-    h("p", { class: "missing", html: "<b>Not in this build.</b> HWP files; old binary .doc, .xls and .ppt files; share links, signature requests, accounts and cloud storage. Each needs a server, and a server would mean uploading your files." }),
+    h("p", { class: "missing", html: "<b>Not in this build.</b> Old binary .doc, .xls and .ppt files, and HWP 3, password-protected or distribution (read-only) HWP files: this page cannot read them. HWP 5 .hwp and .hwpx files do convert. Share links, signature requests, accounts and cloud storage: each needs a server, and a server would mean uploading your files." }),
     h("footer", { class: "foot" },
       SITE.kofi && h("div", {}, h("h3", {}, "Support, if you like"), h("p", {}, "Screenside is free and stays free. If it saved you time, you can ", h("a", { href: SITE.kofi, ...ext }, "leave a tip on Ko-fi"), ". This is entirely optional and unlocks nothing.")),
       mail && h("div", {}, h("h3", {}, "Request a feature"), h("p", {}, "Missing a tool, or found a file that breaks one? Email ", h("a", { href: "mailto:" + mail + "?subject=Screenside%20feature%20request" }, mail), ". Please do not attach private documents.")),

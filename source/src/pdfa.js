@@ -9,14 +9,16 @@ const PDFA_DEF = `%!
 [{Catalog} <</OutputIntents [ {OutputIntent_PDFA} ]>> /PUT pdfmark
 `;
 const GS_WORKER = `onmessage = async ({ data: { wasm, args, files } }) => {
-  const log = [];
+  /* the log is cut to its last 200 lines, so anything the result depends on is noted as it goes by */
+  const log = [], seen = { damaged: false, password: false };
+  const note = s => { s = String(s); if (/This file had errors that were repaired or ignored/.test(s)) seen.damaged = true; if (/password/i.test(s)) seen.password = true; log.push(s); if (log.length > 200) log.shift(); };
   try {
-    const gs = await self.GSModule({ wasmBinary: wasm, print: s => { log.push(s); const m = /^Page (\\d+)/.exec(s); if (m) postMessage({ page: +m[1] }); }, printErr: s => log.push(s) });
+    const gs = await self.GSModule({ wasmBinary: wasm, print: s => { note(s); const m = /^Page (\\d+)/.exec(s); if (m) postMessage({ page: +m[1] }); }, printErr: note });
     for (const [n, b] of Object.entries(files)) gs.FS.writeFile(n, b);
     let rc; try { rc = gs.callMain(args); } catch (e) { rc = e?.status ?? -1; }
     let out = null; try { out = gs.FS.readFile("/out.pdf"); } catch {}
-    postMessage({ done: true, rc, out, log: log.slice(-40) }, out ? [out.buffer] : []);
-  } catch (e) { postMessage({ done: true, rc: -1, log: [...log.slice(-40), String(e?.message || e)] }); }
+    postMessage({ done: true, rc, out, log, ...seen }, out ? [out.buffer] : []);
+  } catch (e) { postMessage({ done: true, rc: -1, log: [...log, String(e?.message || e)], ...seen }); }
 };`;
 async function ghostscript(args, files, onPage) {
   const [js, wasm] = await Promise.all([lazyBytes("gs/gs.js"), lazyBytes("gs/gs.wasm")]);
@@ -95,10 +97,10 @@ tool({ id: "pdf-to-pdfa", name: "PDF to PDF/A", cat: "conv", icon: "check", keys
         { "/in.pdf": await pdfaPrep(f.bytes.slice(), +o.level), "/pdfa.ps": new TextEncoder().encode(PDFA_DEF) }, n => progress(`Converting ${files.length > 1 ? f.name + ", " : ""}page ${n}…`));
       if (r.rc !== 0 || !r.out?.length) {
         console.warn(r.log.join("\n"));
-        throw new Error(/password/i.test(r.log.join(" ")) ? `${f.name} is password-protected. Run it through Unlock PDF first.` : `${f.name} could not be converted to PDF/A. It may be damaged; try Repair PDF first.`);
+        throw new Error(r.password || /password/i.test(r.log.join(" ")) ? `${f.name} is password-protected. Run it through Unlock PDF first.` : `${f.name} could not be converted to PDF/A. It may be damaged; try Repair PDF first.`);
       }
       /* Ghostscript skips parts it cannot read and still succeeds, so say so rather than hand over a copy that looks complete */
-      const damaged = r.log.some(l => /This file had errors that were repaired or ignored/.test(l));
+      const damaged = r.damaged || r.log.some(l => /This file had errors that were repaired or ignored/.test(l));
       out.push(one(f, "-pdfa", r.out, "pdf", damaged ? "parts of the original were damaged and may be missing" : undefined));
     }
     const bad = out.filter(x => x.note).length;

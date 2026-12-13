@@ -9,9 +9,11 @@ Reads source/src, source/vendor and source/site.json. Writes, in the repository 
     SHA256SUMS   the fingerprint of that file
 
 Needs Python 3.8+ and nothing else. The output is deterministic: the same inputs always
-give the same page and the same fingerprint.
+give the same page and the same fingerprint, as long as Python's zlib produces the same
+level-9 deflate stream. Stock zlib does; a fork such as zlib-ng may compress differently.
+Also updates the page size quoted in README.md.
 """
-import base64, gzip, hashlib, json, pathlib, re
+import base64, gzip, hashlib, json, pathlib, re, struct, zlib
 
 here = pathlib.Path(__file__).resolve().parent
 root, src, vendor = here.parent, here / "src", here / "vendor"
@@ -53,15 +55,21 @@ def lib_bytes(name):
         data = data.replace(bad, good)
     return data
 
+def gz(data):
+    # A fixed gzip header (no name, mtime 0, "unknown" OS) around a raw zlib level-9 deflate stream.
+    # gzip.compress writes a different OS byte depending on the Python version (255 before 3.12, 3 after), which changed the fingerprint.
+    c = zlib.compressobj(9, zlib.DEFLATED, -15, 8)
+    return b"\x1f\x8b\x08\x00\x00\x00\x00\x00\x02\xff" + c.compress(data) + c.flush() + struct.pack("<II", zlib.crc32(data), len(data) & 0xFFFFFFFF)
+
 def embed(libs):
     tags = []
     for f, i in libs.items():
         data = lib_bytes(f)
         if f.endswith(".gz"):   # already compressed: packing it again would only grow it
             tags.append(f'<script type="application/octet-stream" id="{i}">{base64.b64encode(data).decode()}</script>')
-        else:   # mtime=0 keeps the output identical on every machine
+        else:
             lazy = " data-lazy" if f.startswith(("gs/", "kr/")) else ""   # large and rarely used: unpacked only when first needed
-            tags.append(f'<script type="application/octet-stream" id="{i}" data-gz{lazy}>{base64.b64encode(gzip.compress(data, 9, mtime=0)).decode()}</script>')
+            tags.append(f'<script type="application/octet-stream" id="{i}" data-gz{lazy}>{base64.b64encode(gz(data)).decode()}</script>')
     return "\n".join(tags)
 
 PROLOGUE = '''if (window.top !== window.self) { document.body.textContent = "Screenside does not run inside another site's frame. Open it directly."; throw new Error("framed"); }
@@ -116,3 +124,9 @@ def build(name, with_ocr):
 
 sums = build("index.html", True)
 (root / "SHA256SUMS").write_text(sums, encoding="utf-8")
+# the size quoted in the README comes from the page just built
+readme = root / "README.md"
+text = readme.read_text(encoding="utf-8")
+new = re.sub(r"<!--size-->.*?<!--/size-->", f"<!--size-->{(root / 'index.html').stat().st_size / 1e6:.0f} MB<!--/size-->", text)
+if new != text:
+    readme.write_text(new, encoding="utf-8")

@@ -260,11 +260,12 @@ function domToBlocks(root) {
   return out;
 }
 function rtfText(s) {
-  let out = "", depth = 0, skip = 0, i = 0; const dec = new TextDecoder("windows-1252");
+  /* uc is how many fallback characters follow each \u character (\ucN, 1 by default); it belongs to the group it is set in */
+  let out = "", depth = 0, skip = 0, i = 0, uc = 1; const dec = new TextDecoder("windows-1252"), ucs = [];
   while (i < s.length) {
     const c = s[i];
-    if (c === "{") { depth++; i++; if (!skip && /^\\(\*|fonttbl|colortbl|stylesheet|info|pict|header|footer|object|themedata|datastore|generator)/.test(s.slice(i, i + 14))) skip = depth; continue; }
-    if (c === "}") { if (skip === depth) skip = 0; depth--; i++; continue; }
+    if (c === "{") { depth++; i++; ucs.push(uc); if (!skip && /^\\(\*|fonttbl|colortbl|stylesheet|info|pict|header|footer|object|themedata|datastore|generator)/.test(s.slice(i, i + 14))) skip = depth; continue; }
+    if (c === "}") { if (skip === depth) skip = 0; depth--; i++; if (ucs.length) uc = ucs.pop(); continue; }
     if (c === "\\") {
       const m = s.slice(i, i + 40).match(/^\\([a-zA-Z]+)(-?\d+)? ?|^\\'([0-9a-fA-F]{2})|^\\([^a-zA-Z])/);
       if (!m) { i++; continue; }
@@ -273,7 +274,14 @@ function rtfText(s) {
       else if (m[4]) out += m[4] === "~" ? " " : /[\\{}]/.test(m[4]) ? m[4] : m[4] === "\n" || m[4] === "\r" ? "\n" : "";
       else if (m[1] === "par" || m[1] === "line" || m[1] === "sect" || m[1] === "page") out += "\n";
       else if (m[1] === "tab") out += "    ";
-      else if (m[1] === "u" && m[2]) { out += String.fromCharCode((+m[2] + 65536) % 65536); if (s[i] === "\\" && s[i + 1] === "'") i += 4; else if (s[i] !== "\\" && s[i] !== "{" && s[i] !== "}") i++; }
+      else if (m[1] === "uc" && m[2]) uc = Math.max(0, +m[2]);
+      else if (m[1] === "u" && m[2]) {
+        out += String.fromCharCode((+m[2] + 65536) % 65536);
+        for (let k = 0; k < uc && i < s.length && s[i] !== "{" && s[i] !== "}"; k++) {
+          if (s[i] !== "\\") { i++; continue; }
+          const f = s.slice(i, i + 40).match(/^\\'[0-9a-fA-F]{2}|^\\[a-zA-Z]+-?\d* ?|^\\[^]/); i += f ? f[0].length : 1;
+        }
+      }
       continue;
     }
     if (!skip && c !== "\r" && c !== "\n") out += c;
@@ -459,12 +467,16 @@ async function anyToPdf(name, bytes, o = {}, budget = { bytes: ZIP_MAX_BYTES, en
     else if (ext === "pptx") { blocks = await pptxBlocks(zip); land ??= true; }
     else if (ext === "epub") blocks = await epubBlocks(zip);
     else if (ext === "zip") {
-      const out = await PDFDocument.create(); let n = 0;
+      /* files that cannot be converted are listed in o.skipped (name and reason) so the result can say the PDF is partial */
+      const out = await PDFDocument.create(), skipped = []; let n = 0;
       for (const en of Object.keys(zip.files).sort()) {
-        const f = zip.files[en]; if (f.dir || /(^|\/)(\.|__MACOSX)/.test(en) || extOf(en) === "zip") continue;
-        try { const d = await loadDoc(await anyToPdf(en.split("/").pop(), await f.async("uint8array"), o, budget)); for (const p of await out.copyPages(d, d.getPageIndices())) out.addPage(p); n++; } catch (e) { if (e.tooLarge) throw e; console.warn("skipped", en, e); }
+        const f = zip.files[en]; if (f.dir || /(^|\/)(\.|__MACOSX)/.test(en)) continue;
+        if (extOf(en) === "zip") { skipped.push({ name: en, why: "a ZIP inside the ZIP is not opened" }); continue; }
+        try { const d = await loadDoc(await anyToPdf(en.split("/").pop(), await f.async("uint8array"), { ...o, skipped: undefined }, budget)); for (const p of await out.copyPages(d, d.getPageIndices())) out.addPage(p); n++; }
+        catch (e) { if (e.tooLarge) throw e; console.warn("skipped", en, e); skipped.push({ name: en, why: e?.message || String(e) }); }
       }
-      if (!n) throw new Error(`${name} holds no file that can be converted.`);
+      if (!n) throw new Error(`${name} holds no file that can be converted.` + (skipped.length ? ` ${skipped.map(x => `${x.name}: ${x.why}`).join(" ")}` : ""));
+      o.skipped?.push(...skipped.map(x => ({ ...x, zip: name })));
       return await out.save();
     }
     else blocks = await odBlocks(zip, ext);

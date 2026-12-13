@@ -109,15 +109,56 @@ textTool({ id: "clean-text", name: "Clean Up Text", cat: "text", icon: "white", 
   } });
 
 const reEscape = s => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+/* Patterns are written by the user, and a badly written one can take minutes (nested repeats like (a+)+).
+   They run in a worker that is stopped after REGEX_MS, so the page never freezes. regexTask must use nothing from outside itself. */
+const REGEX_MS = 2000, REGEX_MAX = 5000;
+function regexTask({ kind, src, flags, s, rep, literal, max }) {
+  const re = new RegExp(src, flags);
+  if (kind === "replace") {
+    const ncap = new RegExp(src + "|", flags.replace(/[gy]/g, "")).exec("").length - 1;
+    let n = 0;
+    const text = s.replace(re, (...a) => {
+      n++; if (literal) return rep;
+      const m = a[0], caps = a.slice(1, 1 + ncap), at = a[1 + ncap], groups = a[3 + ncap];
+      /* the same substitutions as String.prototype.replace: $$ $& $` $' $1-$99 $<name> */
+      return rep.replace(/\$(\$|&|`|'|\d\d?|<([^>]*)>)/g, (t, k, name) => {
+        if (k === "$") return "$"; if (k === "&") return m; if (k === "`") return s.slice(0, at); if (k === "'") return s.slice(at + m.length);
+        if (name !== undefined) return groups ? groups[name] ?? "" : t;
+        if (k.length === 2 && +k >= 1 && +k <= ncap) return caps[+k - 1] ?? "";
+        if (+k[0] >= 1 && +k[0] <= ncap) return (caps[+k[0] - 1] ?? "") + k.slice(1);
+        return t;
+      });
+    });
+    return { text, n };
+  }
+  const ms = []; let more = false;
+  for (const m of s.matchAll(re)) { if (ms.length === max) { more = true; break; } ms.push({ index: m.index, text: m[0], caps: m.slice(1), groups: m.groups ? { ...m.groups } : null }); }
+  return { ms, more };
+}
+const REGEX_WORKER = `onmessage = e => { try { postMessage({ ok: true, r: (${regexTask})(e.data) }); } catch (err) { postMessage({ ok: false, msg: String(err && err.message || err) }); } };`;
+let regexJob = null;
+function runRegex(job) {
+  regexJob?.cancel();
+  return new Promise((res, rej) => {
+    const url = URL.createObjectURL(new Blob([REGEX_WORKER], { type: "text/javascript" })), w = new Worker(url);
+    const me = {}, end = () => { clearTimeout(timer); w.terminate(); URL.revokeObjectURL(url); if (regexJob === me) regexJob = null; };
+    me.cancel = () => { end(); rej(Object.assign(new Error("Replaced by a newer run."), { stale: true })); };
+    const timer = setTimeout(() => { end(); rej(new Error(`This pattern took more than ${REGEX_MS / 1000} seconds on this text, so it was stopped. Patterns with nested repeats such as (a+)+ can run for ever; try a simpler one.`)); }, REGEX_MS);
+    w.onmessage = ({ data }) => { end(); data.ok ? res(data.r) : rej(new Error(data.msg)); };
+    w.onerror = e => { e.preventDefault?.(); end(); rej(new Error("The pattern could not run: " + (e.message || "unknown error"))); };
+    regexJob = me; w.postMessage(job);
+  });
+}
 textTool({ id: "find-replace", name: "Find and Replace", cat: "text", icon: "zoom", keys: "search substitute regex",
   desc: "Replace every match of a word or pattern, with options for whole words, upper and lower case, and regular expressions.",
-  options: [{ id: "find", label: "Find", type: "text", default: "" }, { id: "rep", label: "Replace with", type: "text", default: "", hint: "With regular expressions, $1 puts back the first group." },
+  options: [{ id: "find", label: "Find", type: "text", default: "" }, { id: "rep", label: "Replace with", type: "text", default: "", hint: "With regular expressions, $1 puts back the first group, $& the whole match and $$ a dollar sign." },
     { id: "icase", label: "Ignore upper and lower case", type: "check", default: true }, { id: "whole", label: "Whole words only", type: "check", default: false }, { id: "regex", label: "Regular expression", type: "check", default: false }],
-  fn: ({ in: s }, o) => {
+  fn: async ({ in: s }, o) => {
     if (!o.find) return { text: s, note: "Write what to find." };
     let src = o.regex ? o.find : reEscape(o.find); if (o.whole) src = `(?<![\\p{L}\\p{N}_])(?:${src})(?![\\p{L}\\p{N}_])`;
-    let re; try { re = new RegExp(src, "gu" + (o.icase ? "i" : "")); } catch (e) { throw new Error("That pattern is not valid: " + e.message); }
-    let n = 0; const text = s.replace(re, (...m) => { n++; return o.regex ? o.rep.replace(/\$(\d)/g, (_, d) => m[+d] ?? "").replace(/\$&/g, m[0]) : o.rep; });
+    const flags = "gu" + (o.icase ? "i" : "");
+    try { new RegExp(src, flags); } catch (e) { throw new Error("That pattern is not valid: " + e.message); }
+    const { text, n } = await runRegex({ kind: "replace", src, flags, s, rep: o.rep, literal: !o.regex });
     return { text, note: `Replaced ${plural(n, "match")}`.replace("matchs", "matches") };
   } });
 
@@ -209,8 +250,15 @@ textTool({ id: "text-binary", name: "Text to Binary", cat: "text", icon: "hash",
   fn: ({ in: s }, o) => {
     const b = +o.base, w = { 2: 8, 16: 2, 8: 3, 10: 0 }[b];
     if (o.dir === "enc") return [...utf8(s)].map(x => x.toString(b).toUpperCase().padStart(w, "0")).join(" ");
-    const parts = s.replace(/0[xbo]/gi, "").split(/[\s,]+/).filter(Boolean), split = b !== 10 && parts.length === 1 && parts[0].length > w ? parts[0].match(new RegExp(`.{1,${w}}`, "g")) : parts;
-    const bytes = split.map(p => { const n = parseInt(p, b); if (!/^[0-9a-f]+$/i.test(p) || isNaN(n) || n > 255) throw new Error(`"${p}" is not a byte in this base.`); return n; });
+    /* a 0x, 0b or 0o prefix is dropped only at the start of a code and only for its own base, so hex 0B stays a byte */
+    const pre = { 16: /^0x/i, 2: /^0b/i, 8: /^0o/i }[b], digits = { 2: /^[01]+$/, 8: /^[0-7]+$/, 10: /^\d+$/, 16: /^[0-9a-f]+$/i }[b];
+    const parts = s.split(/[\s,]+/).filter(Boolean).map(p => pre ? p.replace(pre, "") : p);
+    let split = parts;
+    if (b !== 10 && parts.length === 1 && parts[0].length > w) {
+      if (parts[0].length % w) throw new Error(`Without spaces, each byte must be exactly ${w} digits, and ${parts[0].length} digits do not divide evenly.`);
+      split = parts[0].match(new RegExp(`.{${w}}`, "g"));
+    }
+    const bytes = split.map(p => { const n = parseInt(p, b); if (!digits.test(p) || n > 255) throw new Error(`"${p}" is not a byte in this base.`); return n; });
     return fromUtf8(new Uint8Array(bytes));
   } });
 
@@ -271,8 +319,14 @@ textTool({ id: "extract", name: "Extract from Text", cat: "text", icon: "zoom", 
 
 /* ---------- developer ---------- */
 const jsonErr = (s, e) => { const p = +(/position (\d+)/.exec(e.message)?.[1] ?? NaN), lc = !isNaN(p) ? s.slice(0, p).split("\n") : null; return new Error("Not valid JSON" + (lc ? ` (line ${lc.length}, column ${lc[lc.length - 1].length + 1})` : "") + ": " + e.message.replace(/^JSON\.parse: |^Unexpected/, m => m === "Unexpected" ? "unexpected" : "")); };
-/* numbers a double cannot hold exactly (64-bit IDs, 1e400, long decimals) keep the digits as written */
-const lossyNum = (v, src) => !isFinite(v) || (/^-?\d+$/.test(src) ? BigInt(src) !== BigInt(v) : src.replace(/[eE].*$|[^\d]/g, "").replace(/^0+/, "").length > 17);
+/* numbers a double cannot hold exactly (64-bit IDs, 1e400, 1e-400, long decimals, -0) keep the digits as written.
+   decKey writes a decimal as sign, significant digits and exponent, so "1.50" and 1.5 compare equal and "1.0000000000000001" and 1 do not */
+const decKey = t => {
+  const m = /^(-?)(\d*)(?:\.(\d*))?(?:[eE]([-+]?\d+))?$/.exec(t); if (!m) return t;
+  const frac = m[3] || "", d = (m[2] + frac).replace(/^0+/, ""), sig = d.replace(/0+$/, "");
+  return sig ? `${m[1]}${sig}e${+(m[4] || 0) - frac.length + d.length - sig.length}` : m[1] + "0";
+};
+const lossyNum = (v, src) => !isFinite(v) || decKey(src) !== decKey(String(v));
 class RawNum { constructor(s) { this.s = s; } toString() { return this.s; } toJSON() { return JSON.rawJSON ? JSON.rawJSON(this.s) : this.s; } }
 const parseJson = (s, keep = src => { if (!JSON.rawJSON) throw Object.assign(new Error(`This browser would round the number ${src}. Use a current Chrome, Edge or Firefox.`), { mine: true }); return JSON.rawJSON(src); }) => {
   try { return JSON.parse(s, (k, v, c) => typeof v === "number" && c?.source != null && lossyNum(v, c.source) ? keep(c.source) : v); } catch (e) { throw e.mine ? e : jsonErr(s, e); }
@@ -284,14 +338,17 @@ textTool({ id: "json", name: "JSON Formatter", cat: "dev", icon: "form", keys: "
     { id: "sort", label: "Sort keys A to Z", type: "check", default: false }],
   fn: ({ in: s }, o) => { if (!s.trim()) return ""; let v = parseJson(s); if (o.sort) v = sortKeys(v); return { text: JSON.stringify(v, null, o.mode === "min" ? 0 : o.ind === "t" ? "\t" : +o.ind), note: "Valid JSON" }; } });
 
+/* each row carries .line, the line of the file it starts on */
 function parseDelimited(s, d) {
-  const rows = []; let row = [], f = "", q = false;
+  const rows = []; let row = [], f = "", q = false, line = 1, start = 1;
+  const end = () => { row.push(f); row.line = start; rows.push(row); row = []; f = ""; };
   for (let i = 0; i < s.length; i++) {
     const c = s[i];
-    if (q) { if (c === '"') { if (s[i + 1] === '"') { f += '"'; i++; } else q = false; } else f += c; }
-    else if (c === '"' && !f) q = true; else if (c === d) { row.push(f); f = ""; } else if (c === "\n" || c === "\r") { if (c === "\r" && s[i + 1] === "\n") i++; row.push(f); rows.push(row); row = []; f = ""; } else f += c;
+    if (q) { if (c === '"') { if (s[i + 1] === '"') { f += '"'; i++; } else q = false; } else { if (c === "\n") line++; f += c; } }
+    else if (c === '"' && !f) q = true; else if (c === d) { row.push(f); f = ""; } else if (c === "\n" || c === "\r") { if (c === "\r" && s[i + 1] === "\n") i++; end(); start = ++line; } else f += c;
   }
-  if (f || row.length) { row.push(f); rows.push(row); }
+  if (q) throw new Error(`The row starting on line ${start} opens a quote that is never closed, so everything after it would become one value. Fix that row and try again.`);
+  if (f || row.length) end();
   return rows.filter(r => r.some(x => x !== ""));
 }
 const csvField = (v, d, safe) => { let s = v == null ? "" : typeof v === "object" && !(v instanceof RawNum) ? JSON.stringify(v) : String(v); if (safe && typeof v === "string" && /^[=+\-@\t\r]/.test(s) && isNaN(s)) s = "'" + s; return /["\r\n]/.test(s) || s.includes(d) || /^\s|\s$/.test(s) ? `"${s.replaceAll('"', '""')}"` : s; };
@@ -310,22 +367,38 @@ function toXml(v, name, ind = "") {
   return v == null ? `${ind}<${name}/>` : `${ind}<${name}>${xmlEsc(v)}</${name}>`;
 }
 const toRows = v => { const arr = Array.isArray(v) ? v : [v]; if (arr.every(r => Array.isArray(r))) return { rows: arr }; const rec = r => r && typeof r === "object" && !(r instanceof RawNum), keys = [...new Set(arr.flatMap(r => rec(r) ? Object.keys(r) : ["value"]))]; return { rows: [keys, ...arr.map(r => keys.map(k => rec(r) ? r[k] : k === "value" ? r : null))] }; };
-const guessVal = s => s === "" ? s : /^-?(0|[1-9]\d*)(\.\d+)?([eE][-+]?\d+)?$/.test(s) && s.length < 16 ? +s : s === "true" ? true : s === "false" ? false : s === "null" ? null : s;
+/* a number becomes a JSON number only if it survives the trip exactly; 1e400, 1e-400 and long IDs stay text */
+const guessVal = s => s === "" ? s : /^-?(0|[1-9]\d*)(\.\d+)?([eE][-+]?\d+)?$/.test(s) && !lossyNum(+s, s) ? +s : s === "true" ? true : s === "false" ? false : s === "null" ? null : s;
 const DELIMS = { ",": ",", ";": ";", "\t": "\t", "|": "|" };
 textTool({ id: "convert-data", name: "Convert Data", cat: "dev", icon: "table", keys: "json csv yaml xml markdown table tsv converter",
   desc: "Convert between JSON and CSV, or turn JSON into YAML or XML, and CSV into a Markdown table.",
   options: [{ id: "mode", label: "Convert", type: "select", default: "j2c", choices: [["j2c", "JSON to CSV"], ["c2j", "CSV to JSON"], ["j2y", "JSON to YAML"], ["j2x", "JSON to XML"], ["c2m", "CSV to Markdown table"]] },
     { id: "delim", label: "CSV separator", type: "select", default: ",", choices: [[",", "Comma"], [";", "Semicolon"], ["\t", "Tab"], ["|", "Pipe"]], show: o => o.mode[0] === "c" || o.mode === "j2c" },
     { id: "guess", label: "Turn numbers and true/false into values", type: "check", default: true, show: o => o.mode === "c2j" },
+    { id: "extra", label: "Rows with more values than headings", type: "select", default: "stop", choices: [["stop", "Stop and show the row"], ["keep", "Keep the extra values in added columns"]], show: o => o.mode === "c2j" },
     { id: "safe", label: "Stop spreadsheets running formulas", type: "check", default: true, hint: "Text starting with = + - or @ gets a ' in front.", show: o => o.mode === "j2c" }],
   ext: o => ({ j2c: "csv", c2j: "json", j2y: "yaml", j2x: "xml", c2m: "md" })[o.mode], outName: "converted",
   fn: ({ in: s }, o) => {
     if (!s.trim()) return ""; const d = DELIMS[o.delim] || ",";
     if (o.mode === "c2j" || o.mode === "c2m") {
       const rows = parseDelimited(s, d); if (!rows.length) return ""; const [head, ...body] = rows;
-      if (o.mode === "c2m") { const w = Math.max(...rows.map(r => r.length)), cell = x => (x ?? "").replace(/\|/g, "\\|").replace(/\n/g, " "); return [head, head.map(() => "---"), ...body].map(r => "| " + Array.from({ length: w }, (_, i) => r[0] === "---" ? "---" : cell(r[i])).join(" | ") + " |").join("\n"); }
-      const seen = new Map(), keys = head.map((k, i) => { k ||= `column${i + 1}`; const n = (seen.get(k) || 0) + 1; seen.set(k, n); return n > 1 ? `${k}_${n}` : k; });
-      return { text: JSON.stringify(body.map(r => Object.fromEntries(keys.map((k, i) => [k, o.guess ? guessVal(r[i] ?? "") : r[i] ?? ""]))), null, 2), note: plural(body.length, "row") };
+      if (o.mode === "c2m") {
+        const w = rows.reduce((m, r) => Math.max(m, r.length), 0), cell = x => (x ?? "").replace(/\|/g, "\\|").replace(/\n/g, " "), md = r => "| " + Array.from({ length: w }, (_, i) => cell(r[i])).join(" | ") + " |";
+        return [md(head), "| " + Array(w).fill("---").join(" | ") + " |", ...body.map(md)].join("\n");
+      }
+      const wide = body.find(r => r.length > head.length);
+      if (wide && o.extra !== "keep") throw new Error(`The row on line ${wide.line} has ${wide.length} values but there are only ${head.length} headings. Fix the file, or choose to keep the extra values in added columns.`);
+      const cols = body.reduce((m, r) => Math.max(m, r.length), head.length), short = body.filter(r => r.length < head.length).length;
+      /* every heading in the file is reserved first, so a made-up name like x_2 never overwrites a real column called x_2 */
+      const taken = new Set(head), used = new Set(), renamed = [];
+      const keys = Array.from({ length: cols }, (_, i) => {
+        const k = head[i] ?? ""; let name = k || `column${i + 1}`;
+        if (used.has(name) || (!k && taken.has(name))) { let n = 2; while (taken.has(`${name}_${n}`) || used.has(`${name}_${n}`)) n++; name = `${name}_${n}`; }
+        if (name !== k) renamed.push(k ? `${k} (column ${i + 1}) → ${name}` : `column ${i + 1} → ${name}`);
+        used.add(name); return name;
+      });
+      const note = [plural(body.length, "row"), renamed.length && `renamed ${renamed.join(", ")}`, short && `${plural(short, "row")} had fewer values than headings; the missing ones are empty`].filter(Boolean).join(". ");
+      return { text: JSON.stringify(body.map(r => Object.fromEntries(keys.map((k, i) => [k, o.guess ? guessVal(r[i] ?? "") : r[i] ?? ""]))), null, 2), note };
     }
     const v = parseJson(s, src => new RawNum(src));
     if (o.mode === "j2y") return toYaml(v);
@@ -407,6 +480,18 @@ textTool({ id: "uuid", name: "UUID Generator", cat: "dev", icon: "hash", noInput
     { id: "up", label: "Upper case", type: "check", default: false }, { id: "dash", label: "Without hyphens", type: "check", default: false }],
   fn: (v, o) => Array.from({ length: Math.min(1000, Math.max(1, Math.floor(o.n) || 1)) }, () => { let s = uuidStr(o.ver === "7" ? uuid7() : uuid4()); if (o.dash) s = s.replace(/-/g, ""); return o.up ? s.toUpperCase() : s; }).join("\n") });
 
+/* log2 of a BigInt, accurate to about 15 digits */
+const log2Big = x => { const t = x.toString(2); return t.length > 53 ? Math.log2(parseInt(t.slice(0, 53), 2)) + t.length - 53 : Math.log2(Number(x)); };
+/* how many passwords of this length the generator can give: it throws away any that miss a ticked kind of character (inclusion-exclusion over the kinds) */
+const pwSpaceBits = (sizes, len) => {
+  const N = sizes.reduce((a, n) => a + n, 0); if (len < sizes.length) return len * Math.log2(N);
+  let total = 0n;
+  for (let mask = 0; mask < 1 << sizes.length; mask++) {
+    let left = N, odd = false; sizes.forEach((n, i) => { if (mask >> i & 1) { left -= n; odd = !odd; } });
+    total += (odd ? -1n : 1n) * BigInt(left) ** BigInt(len);
+  }
+  return log2Big(total);
+};
 const PW_SETS = { lower: "abcdefghijklmnopqrstuvwxyz", upper: "ABCDEFGHIJKLMNOPQRSTUVWXYZ", digits: "0123456789", symbols: "!@#$%^&*()-_=+[]{};:,.<>/?~" };
 textTool({ id: "password", name: "Password Generator", cat: "dev", icon: "lock", noInput: true, keys: "random strong secure generate",
   desc: "Make strong random passwords with the letters, numbers and symbols you choose.", note: "Made with your browser's secure random number generator. Nothing is stored or sent.",
@@ -417,7 +502,7 @@ textTool({ id: "password", name: "Password Generator", cat: "dev", icon: "lock",
     const len = Math.min(256, Math.max(4, Math.floor(o.len) || 20)), sets = Object.keys(PW_SETS).filter(k => o[k]).map(k => o.similar ? PW_SETS[k].replace(/[Il1O0o]/g, "") : PW_SETS[k]);
     if (!sets.length) throw new Error("Tick at least one kind of character.");
     const pool = sets.join(""), make = () => { for (;;) { const p = Array.from({ length: len }, () => pool[randInt(pool.length)]).join(""); if (len < sets.length || sets.every(s => [...p].some(c => s.includes(c)))) return p; } };
-    return { text: Array.from({ length: Math.min(200, Math.max(1, Math.floor(o.n) || 1)) }, make).join("\n"), note: `About ${Math.floor(len * Math.log2(pool.length))} bits of strength each` };
+    return { text: Array.from({ length: Math.min(200, Math.max(1, Math.floor(o.n) || 1)) }, make).join("\n"), note: `About ${Math.floor(pwSpaceBits(sets.map(x => x.length), len))} bits of strength each` };
   } });
 
 textTool({ id: "jwt", name: "JWT Decoder", cat: "dev", icon: "eye", keys: "json web token decode inspect claims exp",
@@ -465,13 +550,14 @@ textTool({ id: "number-base", name: "Number Base Converter", cat: "dev", icon: "
 textTool({ id: "regex", name: "Regex Tester", cat: "dev", icon: "zoom", keys: "regular expression match test groups",
   desc: "Try a regular expression on sample text and see every match and capture group highlighted.", inLabel: "Test text",
   options: [{ id: "pat", label: "Pattern", type: "text", default: "\\b\\w+@\\w+\\.\\w+\\b" }, { id: "flags", label: "Flags", type: "text", default: "gi", hint: "g all matches, i ignore case, m multi-line, s dot matches line breaks, u Unicode." }],
-  fn: ({ in: s }, o) => {
-    if (!o.pat) return {}; let re; try { re = new RegExp(o.pat, [...new Set((o.flags || "") + "g")].filter(f => "dgimsuyv".includes(f)).join("")); } catch (e) { throw new Error("Not a valid pattern: " + e.message); }
-    const ms = [...s.matchAll(re)].slice(0, 5000), parts = []; let at = 0;
-    for (const m of ms) { if (m.index < at) continue; parts.push(s.slice(at, m.index), h("mark", {}, m[0] || "⸱")); at = m.index + m[0].length; }
+  fn: async ({ in: s }, o) => {
+    if (!o.pat) return {}; const flags = [...new Set((o.flags || "") + "g")].filter(f => "dgimsuyv".includes(f)).join("");
+    try { new RegExp(o.pat, flags); } catch (e) { throw new Error("Not a valid pattern: " + e.message); }
+    const { ms, more } = await runRegex({ kind: "match", src: o.pat, flags, s, max: REGEX_MAX }), parts = []; let at = 0;
+    for (const m of ms) { if (m.index < at) continue; parts.push(s.slice(at, m.index), h("mark", {}, m.text || "⸱")); at = m.index + m.text.length; }
     parts.push(s.slice(at));
-    return { note: `${plural(ms.length, "match")}`.replace("matchs", "matches"), el: [h("div", { class: "textout" }, parts),
-      ms.some(m => m.length > 1) && kv(ms.slice(0, 100).map((m, i) => [`Match ${i + 1}`, [...m].slice(1).map((g, k) => `$${k + 1} = ${g ?? "(none)"}`).join(" · ") + (m.groups ? " · " + Object.entries(m.groups).map(([k, v]) => `${k} = ${v}`).join(" · ") : "")]))] };
+    return { note: more ? `Showing the first ${REGEX_MAX.toLocaleString()} matches; there are more.` : `${plural(ms.length, "match")}`.replace("matchs", "matches"), el: [h("div", { class: "textout" }, parts),
+      ms.some(m => m.caps.length) && kv(ms.slice(0, 100).map((m, i) => [`Match ${i + 1}`, m.caps.map((g, k) => `$${k + 1} = ${g ?? "(none)"}`).join(" · ") + (m.groups ? " · " + Object.entries(m.groups).map(([k, v]) => `${k} = ${v}`).join(" · ") : "")]))] };
   } });
 
 const CRON_F = [["minute", 0, 59], ["hour", 0, 23], ["day of the month", 1, 31], ["month", 1, 12], ["day of the week", 0, 7]];
@@ -546,11 +632,15 @@ textTool({ id: "escape", name: "Escape Strings", cat: "dev", icon: "text", keys:
 
 function parseColor(s) {
   const c = document.createElement("canvas").getContext("2d"); let v = null;
-  for (const probe of ["#000001", "#000002"]) { c.fillStyle = probe; c.fillStyle = s.trim(); if (c.fillStyle === probe) return null; v = c.fillStyle; }
+  /* an unreadable colour leaves each probe in place; a readable one replaces both with the same value, even when it equals one probe */
+  const got = ["#000001", "#000002"].map(probe => { c.fillStyle = probe; c.fillStyle = s.trim(); return c.fillStyle; });
+  if (got[0] !== got[1]) return null; v = got[0];
   if (v.startsWith("#")) return [1, 3, 5].map(i => parseInt(v.slice(i, i + 2), 16)).concat(1);
   const m = v.match(/[\d.]+/g).map(Number); return [m[0], m[1], m[2], m[3] ?? 1];
 }
 const lum = ([r, g, b]) => { const f = x => (x /= 255) <= 0.03928 ? x / 12.92 : ((x + 0.055) / 1.055) ** 2.4; return 0.2126 * f(r) + 0.7152 * f(g) + 0.0722 * f(b); };
+/* a see-through colour as it looks over a solid one */
+const over = (f, b) => [0, 1, 2].map(i => f[i] * f[3] + b[i] * (1 - f[3])).concat(1);
 const contrast = (a, b) => { const [x, y] = [lum(a), lum(b)].sort((p, q) => q - p); return (x + 0.05) / (y + 0.05); };
 textTool({ id: "color", name: "Color Converter and Contrast", cat: "dev", icon: "drop", keys: "colour hex rgb hsl hsv cmyk wcag accessibility contrast checker",
   desc: "Convert a colour between HEX, RGB, HSL, HSV and CMYK, and check its contrast against another for accessibility.", inLabel: "Colour", placeholder: "#16296b, rgb(22 41 107), hsl(227 66% 25%) or a name like teal",
@@ -561,11 +651,13 @@ textTool({ id: "color", name: "Color Converter and Contrast", cat: "dev", icon: 
     const hue = d === 0 ? 0 : mx === R ? 60 * (((G - B) / d) % 6) : mx === G ? 60 * ((B - R) / d + 2) : 60 * ((R - G) / d + 4), H = Math.round((hue + 360) % 360);
     const sl = d === 0 ? 0 : d / (1 - Math.abs(2 * l - 1)), sv = mx === 0 ? 0 : d / mx, k = 1 - mx, pc = x => Math.round(x * 100);
     const hx = "#" + [r, g, b].map(x => Math.round(x).toString(16).padStart(2, "0")).join("") + (a < 1 ? Math.round(a * 255).toString(16).padStart(2, "0") : "");
-    const bg = parseColor(o.bg || "#ffffff"), rows = [["HEX", hx, true], ["RGB", `rgb(${r}, ${g}, ${b}${a < 1 ? ", " + a : ""})`, true], ["HSL", `hsl(${H}, ${pc(sl)}%, ${pc(l)}%)`, true], ["HSV", `hsv(${H}, ${pc(sv)}%, ${pc(mx)}%)`, true],
+    const bgIn = parseColor(o.bg || "#ffffff"), bg = bgIn && over(bgIn, [255, 255, 255, 1]), rows = [["HEX", hx, true], ["RGB", `rgb(${r}, ${g}, ${b}${a < 1 ? ", " + a : ""})`, true], ["HSL", `hsl(${H}, ${pc(sl)}%, ${pc(l)}%)`, true], ["HSV", `hsv(${H}, ${pc(sv)}%, ${pc(mx)}%)`, true],
       ["CMYK", k === 1 ? "cmyk(0%, 0%, 0%, 100%)" : `cmyk(${pc((1 - R - k) / (1 - k))}%, ${pc((1 - G - k) / (1 - k))}%, ${pc((1 - B - k) / (1 - k))}%, ${pc(k)}%)`, true]];
     const rate = x => `${x.toFixed(2)} : 1 · ${x >= 7 ? "passes AAA" : x >= 4.5 ? "passes AA" : x >= 3 ? "passes AA for large text only" : "fails"}`;
-    return { el: [h("div", { class: "swatch", style: { background: hx, color: bg ? `rgb(${bg[0]},${bg[1]},${bg[2]})` : "#fff" } }, "Sample text Aa"), kv(rows),
-      h("div", { class: "chk" }, h("h4", {}, "Contrast (WCAG 2)"), kv([bg ? [`Against ${o.bg}`, rate(contrast(c, bg))] : [o.bg, "Not a colour this can read"], ["Against white", rate(contrast(c, [255, 255, 255]))], ["Against black", rate(contrast(c, [0, 0, 0]))]]))] };
+    /* the colour is checked as text, blended over each background the way a screen shows it */
+    const vs = bk => rate(contrast(over(c, bk), bk)), W = [255, 255, 255, 1], K = [0, 0, 0, 1];
+    return { el: [h("div", { class: "swatch", style: { background: `rgb(${(bg || W).slice(0, 3).map(Math.round).join(",")})`, color: `rgba(${r},${g},${b},${a})` } }, "Sample text Aa"), kv(rows),
+      h("div", { class: "chk" }, h("h4", {}, "Contrast (WCAG 2)"), kv([bg ? [`Against ${o.bg}`, vs(bg)] : [o.bg, "Not a colour this can read"], ["Against white", vs(W)], ["Against black", vs(K)]]))] };
   } });
 
 textTool({ id: "chmod", name: "Chmod Calculator", cat: "dev", icon: "lock", keys: "unix linux file permissions octal rwx",

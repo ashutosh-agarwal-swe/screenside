@@ -153,10 +153,11 @@ tool({ id: "pdf-to-word", name: "PDF to Word", cat: "conv", icon: "file", desc: 
 tool({ id: "pdf-to-excel", name: "PDF to Excel", cat: "conv", icon: "table", desc: "Rebuild tables as an .xlsx workbook, one sheet per page.", note: "Columns are found from where text lines up, so clean tables convert well and free-form pages convert poorly.",
   accept: ["pdf"], verb: "Convert to Excel",
   async run({ files: [f], progress }) {
-    const js = await openJs(f.bytes), sheets = [];
-    for (let i = 1; i <= js.numPages; i++) { progress(`Reading page ${i} of ${js.numPages}…`); const rows = linesToRows((await pageLines(js, i)).lines); if (rows.length) sheets.push({ name: `Page ${i}`, rows }); }
-    if (!sheets.length) throw new Error(NO_TEXT_MSG);
-    return [one(f, "", await makeXlsx(sheets), "xlsx")];
+    const js = await openJs(f.bytes), sheets = [], empty = [];
+    for (let i = 1; i <= js.numPages; i++) { progress(`Reading page ${i} of ${js.numPages}…`); const rows = linesToRows((await pageLines(js, i)).lines); if (!rows.length) empty.push(i); sheets.push({ name: `Page ${i}`, rows }); }
+    if (empty.length === sheets.length) throw new Error(NO_TEXT_MSG);
+    /* a page with no text still gets its sheet, so sheet N is always page N */
+    return { files: [one(f, "", await makeXlsx(sheets), "xlsx")], warn: empty.length > 0, note: empty.length ? `Done. ${empty.length === 1 ? "Page" : "Pages"} ${empty.join(", ")} had no text to read (scans or pictures), so ${empty.length === 1 ? "its sheet is" : "their sheets are"} empty.` : undefined };
   } });
 tool({ id: "pdf-to-ppt", name: "PDF to PPT", cat: "conv", icon: "slides", desc: "Turn each page into a slide of a .pptx deck.", note: "Each slide is a picture of the page, so it presents faithfully but its text is not editable.",
   accept: ["pdf"], verb: "Convert to PowerPoint",
@@ -221,10 +222,12 @@ tool({ id: "to-pdf", name: "TXT, HTML, CSV, EPUB, ZIP to PDF", cat: "conv", icon
   options: [{ id: "size", label: "Page size", type: "select", default: "a4", choices: [["a4", "A4"], ["letter", "US Letter"]] }, { id: "fs", label: "Text size", type: "select", default: "11", choices: [["9", "Small"], ["11", "Normal"], ["13", "Large"]] },
     { id: "join", label: "Combine everything into one PDF", type: "check", default: false, show: (o, tv) => tv.files.length > 1 }],
   async run({ files, opts: o, progress }) {
-    const out = [];
-    for (const f of files) { progress(`Converting ${f.name}…`); out.push(one(f, "", await anyToPdf(f.name, await bytesOf(f), { size: o.size, fs: +o.fs }))); }
-    if (o.join && out.length > 1) { const all = await PDFDocument.create(); for (const x of out) { const d = await PDFDocument.load(x.data); for (const p of await all.copyPages(d, d.getPageIndices())) all.addPage(p); } return [{ name: "combined.pdf", data: await all.save() }]; }
-    return out;
+    const out = [], skipped = [];
+    for (const f of files) { progress(`Converting ${f.name}…`); const before = skipped.length; out.push(one(f, "", await anyToPdf(f.name, await bytesOf(f), { size: o.size, fs: +o.fs, skipped }), "pdf", skipped.length > before ? `${plural(skipped.length - before, "file")} left out` : undefined)); }
+    /* a ZIP with files that could not be converted gives a PDF without them: say which, before the download */
+    const partial = skipped.length ? { warn: true, note: `Converted, but ${plural(skipped.length, "file")} inside the ZIP could not be and ${skipped.length === 1 ? "is" : "are"} not in the PDF: ${skipped.map(x => `${x.name} (${x.why})`).join("; ")}.` } : {};
+    if (o.join && out.length > 1) { const all = await PDFDocument.create(); for (const x of out) { const d = await PDFDocument.load(x.data); for (const p of await all.copyPages(d, d.getPageIndices())) all.addPage(p); } return { files: [{ name: "combined.pdf", data: await all.save() }], ...partial }; }
+    return { files: out, ...partial };
   } });
 alias("to-pdf", { id: "hwp-to-pdf", base: "to-pdf", name: "HWP to PDF", icon: "file", keys: "hwp hwpx hancom hangul 한글 한컴 korean", desc: "Convert Hancom Office .hwp and .hwpx documents to PDF. Korean text stays searchable.", accept: ["hwp", "hwpx"], note: TOPDF_NOTE + " Files with a password and distribution (read-only) documents cannot be read." });
 alias("to-pdf", { id: "indd-to-pdf", base: "to-pdf", name: "InDesign to PDF", icon: "image", keys: "indd indesign adobe preview", desc: "Make a PDF from the page previews saved inside an InDesign .indd file.", accept: ["indd"], options: TOOL["to-pdf"].options.filter(o => o.id === "join"), note: "InDesign saves a small picture of each of the first pages inside the file (the first 2 unless changed in its settings). This makes a PDF of those pictures: low resolution and no selectable text. Each page keeps the size set in InDesign. For a full-quality PDF, export from InDesign." });

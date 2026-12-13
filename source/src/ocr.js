@@ -12,12 +12,13 @@ if (!OCR_EMBEDDED) {
     if (langs.some(l => !l.data)) throw new Error("The language data is missing from this copy of the page.");
     /* The engine core and the worker go into one in-memory script. With the core already present, the worker never tries to load it from an address. */
     const starter = URL.createObjectURL(new Blob([embeddedBytes("./vendor/ocr/tesseract-core-simd-lstm.wasm.js"), "\n;\n", embeddedBytes("./vendor/ocr/worker.min.js")], { type: "text/javascript" }));
+    /* the worker has read the script once it starts or fails, so the address can go either way */
     return await new Promise((res, rej) => {
       window.Tesseract.createWorker(langs, 1, {
         workerPath: starter, corePath: "embedded/tesseract-core-simd-lstm.wasm.js",
         workerBlobURL: false, cacheMethod: "none", gzip: true, logger, errorHandler: e => rej(new Error("Text recognition could not start on this device: " + String(e?.message || e).slice(0, 160))),
       }).then(res, e => rej(new Error("Text recognition could not start on this device: " + String(e?.message || e).slice(0, 160))));
-    });
+    }).finally(() => URL.revokeObjectURL(starter));
   };
   tool({ id: "ocr", name: "Make a Scan Searchable", cat: "conv", icon: "scan", desc: "Read the text off scanned pages, in English or French, so the PDF can be searched and its text copied.", keys: "ocr text recognition tesseract",
     note: "Reads printed and typed text. It cannot read handwriting. The pages keep their exact appearance; the recognized text is added invisibly on top. Recognition runs on this device: allow a few seconds a page on a computer, and longer on a phone. Recognized text is never perfect, so check anything important against the page. If a page was scanned sideways, straighten it with Rotate PDF first.",
