@@ -1,11 +1,13 @@
 /* ---------- Repair a two-sided scan ---------- */
 function pageThumb(tv, f, i) {
-  const cache = tv.x.thumbs || (tv.x.thumbs = new Map()), key = f.name + ":" + f.size + ":" + i, box = h("span", { class: "pthumb" });
-  if (!cache.has(key)) cache.set(key, (async () => {
+  /* keyed by the file entry itself: two files with the same name and size are still two files */
+  const all = tv.x.thumbs || (tv.x.thumbs = new WeakMap()), box = h("span", { class: "pthumb" });
+  let cache = all.get(f); if (!cache) all.set(f, cache = new Map());
+  if (!cache.has(i)) cache.set(i, (async () => {
     const js = await (f.js || (f.js = openJs(f.bytes))), { cv } = await renderPage(js, i + 1, { maxSide: 150 });
-    return URL.createObjectURL(await canvasBlob(cv, "image/jpeg", 0.8));
+    return tempUrl(await canvasBlob(cv, "image/jpeg", 0.8));
   })());
-  cache.get(key).then(url => box.append(h("img", { src: url, alt: "" })), () => {});
+  cache.get(i).then(url => box.append(h("img", { src: url, alt: "" })), () => {});
   return box;
 }
 /* fronts and backs in final reading order; a page with no partner keeps its place */
@@ -38,6 +40,7 @@ tool({ id: "two-sided", name: "Repair a Two-Sided Scan", cat: "org", icon: "rev"
     const [F, B] = files, seq = duplexPlan(F, B, o.reverse), out = await PDFDocument.create();
     const fp = await out.copyPages(F.doc, F.doc.getPageIndices()), bp = await out.copyPages(B.doc, B.doc.getPageIndices());
     for (const s of seq) out.addPage((s.f === F ? fp : bp)[s.i]);
+    keepForms(out, [F.doc, B.doc]);
     const solo = seq.filter(s => s.solo).length;
     return { files: [one(F, "-two-sided", await out.save())], note: `Wove ${F.pages} fronts and ${B.pages} backs into ${seq.length} pages` + (solo ? `. ${solo} had no partner` : ""), warn: solo > 1 };
   } });
@@ -56,12 +59,14 @@ tool({ id: "fit-size", name: "Fit PDF to a File Limit", cat: "conv", icon: "comp
   async run({ files, opts: o, progress }) {
     const target = Math.floor(+o.size * (o.unit === "kb" ? 1000 : 1e6));
     if (!(target > 0)) throw new Error("Enter the largest file size the website allows, for example 4.");
-    const merged = await PDFDocument.create();
+    const merged = await PDFDocument.create(), docs = [];
     for (const f of files) {
       progress(`Adding ${f.name}…`);
       const d = f.kind === "pdf" ? f.doc : await PDFDocument.load(await imageToPdf(f.file));
       for (const p of await merged.copyPages(d, d.getPageIndices())) merged.addPage(p);
+      docs.push(d);
     }
+    keepForms(merged, docs);
     const pages = merged.getPageCount(), base = await merged.save({ useObjectStreams: true });
     let best = base, how = "Nothing had to be changed";
     if (base.length > target) {

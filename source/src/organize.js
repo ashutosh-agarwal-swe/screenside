@@ -35,7 +35,17 @@ const snapshot = () => ({ pages: pages.map(p => ({ ...p })), sel: [...selection]
 function restore(s) { pages = s.pages.map(p => ({ ...p })); selection = new Set(s.sel); sampleActive = s.sample; render(); }
 function mutate(fn) {
   undoStack.push(snapshot()); if (undoStack.length > 200) undoStack.shift();
-  redoStack = []; fn(); render();
+  redoStack = []; fn(); prune(); render();
+}
+/* a source no page, undo step or redo step uses can never come back: free its bytes, its reader and its thumbnails */
+function prune() {
+  const live = new Set(); for (const list of [pages, ...undoStack.map(s => s.pages), ...redoStack.map(s => s.pages)]) for (const p of list) if (p.src) live.add(p.src);
+  for (const [sid, s] of sources) {
+    if (live.has(sid)) continue;
+    sources.delete(sid); s.js?.then(j => j.destroy?.(), () => {});
+    for (const [k, u] of thumbs) if (k.startsWith(sid + ":")) { if (u) URL.revokeObjectURL(u); thumbs.delete(k); }
+    for (const k of dims.keys()) if (k.startsWith(sid + ":")) dims.delete(k);
+  }
 }
 function undo() { if (!undoStack.length) return; redoStack.push(snapshot()); restore(undoStack.pop()); }
 function redo() { if (!redoStack.length) return; undoStack.push(snapshot()); restore(redoStack.pop()); }
@@ -131,7 +141,7 @@ async function pump() {
   if (pumping) return; pumping = true;
   while (queue.length) {
     const k = queue.shift(); if (thumbs.has(k)) continue;
-    const cut = k.lastIndexOf(":"), s = sources.get(k.slice(0, cut)), idx = +k.slice(cut + 1);
+    const cut = k.lastIndexOf(":"), s = sources.get(k.slice(0, cut)), idx = +k.slice(cut + 1); if (!s) continue;
     let url = "";
     try {
       const js = await getJs(s), pg = await js.getPage(idx + 1);
@@ -479,6 +489,7 @@ async function buildPdf(list) {
   });
   out.setProducer("Screenside"); out.setModificationDate(new Date());
   if (!await trimToPages(out)) throw new Error("Could not separate the chosen pages from the rest of the original files.");
+  keepForms(out, [...bySrc.keys()].map(sid => sources.get(sid).doc));
   return await out.save();
 }
 function openExport() {

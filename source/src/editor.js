@@ -26,7 +26,15 @@
     const a = { id: "a" + (++ED.seq), type, bytes: new Uint8Array(await blob.arrayBuffer()), url: URL.createObjectURL(blob), ratio: bmp.height / bmp.width };
     ED.assets.set(a.id, a); return a;
   }
+  /* frees the open document, its pictures and any signature: called when another document opens or the tool is left */
+  function release() {
+    const old = ED; ED = {};
+    if (old.js) old.js.destroy?.();
+    for (const a of old.assets?.values?.() || []) URL.revokeObjectURL(a.url);
+    SG.text = ""; SG.file = null; SG.ink = false; SG.cv = null;
+  }
   async function open(t, entry) {
+    release();
     const gen = TV.gen, mine = ED = { t, mode: t.editor, m: MODES[t.editor], entry, js: null, pages: [], zoom: 1, objs: [], sel: null, cur: MODES[t.editor].start, color: COLORS[0], width: 2, fsz: 14, assets: new Map(), undo: [], cropAll: true, sig: null, img: null, seq: 0, act: null, edit: null };
     App.show("editor"); $("edBar").replaceChildren(); $("edPages").replaceChildren(h("p", { class: "status" }, "Opening…")); setTip("");
     try {
@@ -57,7 +65,7 @@
       h("button", { class: "btn icon danger", title: "Delete selected (Del)", "aria-label": "Delete selected", disabled: !ED.sel, html: ic("trash"), onclick: delSel }));
     bar.push(h("span", { class: "grow" }), h("button", { class: "btn icon", title: "Zoom out", "aria-label": "Zoom out", html: ic("minus"), onclick: () => setZoom(ED.zoom - 0.15) }),
       h("span", { class: "status", style: { minWidth: "44px", textAlign: "center" } }, Math.round(ED.zoom * 100) + "%"), h("button", { class: "btn icon", title: "Zoom in", "aria-label": "Zoom in", html: ic("plus"), onclick: () => setZoom(ED.zoom + 0.15) }));
-    if (m.finish) bar.push(h("button", { class: "btn primary", id: "edFinish", html: ic("check") + m.finish, onclick: finish }));
+    if (m.finish) bar.push(h("button", { class: "btn primary", id: "edFinish", html: ic("check") + m.finish, onclick: finish, disabled: !!ED.building }));
     $("edBar").replaceChildren(...bar);
   }
   function pickTool(k) {
@@ -259,6 +267,11 @@
   /* signature dialog */
   const SG = { tab: "draw", font: "Caveat", text: "", ink: false, cv: null, file: null };
   const SIGFONTS = [["Caveat", '"Caveat", cursive'], ["Dancing Script", '"Dancing Script", cursive'], ["Classic", '"Brush Script MT", "Snell Roundhand", cursive']];
+  /* none of these fonts is bundled, so only those installed on this device are offered; without any, the browser's own handwriting style is */
+  const fontReady = css => css.split(",").map(f => f.trim()).filter(f => f !== "cursive").some(fam => ["monospace", "serif"].some(fb => {
+    const s = "Signature Hamburgefonstiv 0123"; measureCtx.font = `40px ${fb}`; const a = measureCtx.measureText(s).width; measureCtx.font = `40px ${fam}, ${fb}`; return measureCtx.measureText(s).width !== a;
+  }));
+  const sigFonts = () => { const ok = SIGFONTS.filter(([, css]) => fontReady(css)); return ok.length ? ok : [["Handwriting", "cursive"]]; };
   function openSig() { SG.ink = false; SG.file = null; $("sigVeil").classList.add("open"); drawSig(); }
   const closeSig = () => $("sigVeil").classList.remove("open");
   function drawSig() {
@@ -272,8 +285,9 @@
       cv.onpointermove = e => { if (!last) return; const p = at(e); c.beginPath(); c.moveTo(...last); c.lineTo(...p); c.stroke(); last = p; };
       cv.onpointerup = cv.onpointercancel = () => { last = null; };
     } else if (SG.tab === "type") {
-      const fonts = h("div", { class: "sigfonts" });
-      const paint = () => fonts.replaceChildren(...SIGFONTS.map(([n, css]) => h("button", { class: SG.font === n ? "on" : "", style: { fontFamily: css }, onclick: () => { SG.font = n; paint(); } }, SG.text || "Your name")));
+      const fonts = h("div", { class: "sigfonts" }), list = sigFonts(); if (!list.some(f => f[0] === SG.font)) SG.font = list[0][0];
+      $("sigNote").textContent = "Only the handwriting styles installed on this device are shown. Your signature is used for this document only and is not saved.";
+      const paint = () => fonts.replaceChildren(...list.map(([n, css]) => h("button", { class: SG.font === n ? "on" : "", style: { fontFamily: css }, onclick: () => { SG.font = n; paint(); } }, SG.text || "Your name")));
       body.replaceChildren(h("label", { class: "f", for: "sigText" }, "Your name", h("input", { type: "text", id: "sigText", value: SG.text, autocomplete: "name", oninput: e => { SG.text = e.target.value; paint(); } })), h("div", { style: { height: "10px" } }), fonts); paint();
     } else {
       const info = h("p", { class: "note" }, SG.file ? SG.file.name : "A photo or scan of your signature on white paper works best.");
@@ -295,7 +309,7 @@
       if (SG.tab === "draw") { const t = SG.ink && trimCanvas(SG.cv); if (!t) return fail("Draw your signature in the box first."); blob = await canvasBlob(t); }
       else if (SG.tab === "type") {
         if (!SG.text.trim()) return fail("Type your name first.");
-        const css = SIGFONTS.find(f => f[0] === SG.font)[1], font = `500 110px ${css}`; try { await document.fonts.load(font, SG.text); } catch {}
+        const css = (sigFonts().find(f => f[0] === SG.font) || sigFonts()[0])[1], font = `500 110px ${css}`; try { await document.fonts.load(font, SG.text); } catch {}
         const cv = document.createElement("canvas"); let c = cv.getContext("2d"); c.font = font; cv.width = Math.ceil(c.measureText(SG.text).width) + 80; cv.height = 260;
         c = cv.getContext("2d"); c.font = font; c.fillStyle = "#141a2e"; c.textBaseline = "middle"; c.fillText(SG.text, 40, 130); blob = await canvasBlob(trimCanvas(cv) || cv);
       } else { if (!SG.file) return fail("Choose a picture of your signature first."); blob = SG.file; }
@@ -305,10 +319,12 @@
   };
 
   /* export */
-  async function exportEdits() {
-    const doc = await loadDoc(ED.entry.bytes), font = await doc.embedFont(StandardFonts.Helvetica), emb = new Map();
-    for (const i of ED.pages.keys()) {
-      const objs = ED.objs.filter(o => o.page === i); if (!objs.length) continue; const page = doc.getPage(i);
+  /* Each export works on J, a copy of the editor state taken when Finish was pressed, so an undo, a moved box or another file
+     opened while it runs cannot change what it builds; finish() drops the result if the editor moved on meanwhile. */
+  async function exportEdits(J) {
+    const doc = await loadDoc(J.entry.bytes), font = await doc.embedFont(StandardFonts.Helvetica), emb = new Map();
+    for (const i of J.pages.keys()) {
+      const objs = J.objs.filter(o => o.page === i); if (!objs.length) continue; const page = doc.getPage(i);
       await inView(page, async v => {
         const H = v.H;
         for (const o of objs) {
@@ -319,7 +335,7 @@
           else if (o.type === "ellipse") page.drawEllipse({ x: o.x + o.w / 2, y: H - o.y - o.h / 2, xScale: o.w / 2, yScale: o.h / 2, borderColor: hexRgb(o.color), borderWidth: o.width });
           else if (o.type === "highlight") page.drawRectangle({ ...r, color: hexRgb(o.color), opacity: 0.38, blendMode: BlendMode.Multiply });
           else if (o.type === "white") page.drawRectangle({ ...r, color: rgb(1, 1, 1) });
-          else if (o.type === "image") { const a = ED.assets.get(o.asset); if (!emb.has(a.id)) emb.set(a.id, a.type === "jpg" ? await doc.embedJpg(a.bytes) : await doc.embedPng(a.bytes)); page.drawImage(emb.get(a.id), r); }
+          else if (o.type === "image") { const a = J.assets.get(o.asset); if (!emb.has(a.id)) emb.set(a.id, a.type === "jpg" ? await doc.embedJpg(a.bytes) : await doc.embedPng(a.bytes)); page.drawImage(emb.get(a.id), r); }
         }
       });
     }
@@ -383,32 +399,54 @@
     };
     for (const [, o] of out.context.enumerateIndirectObjects()) walk(o);
   }
-  async function buildRedacted(marked, all) {
-    const src = await loadDoc(ED.entry.bytes), out = await PDFDocument.create(), tag = "ScreensidePage" + Math.random().toString(36).slice(2) + "_";
-    const keep = all ? [] : ED.pages.map((_, i) => i).filter(i => !marked.has(i));
+  const redactBoxes = (J, i) => J.objs.filter(o => o.page === i && o.type === "redact" && [o.x, o.y, o.w, o.h].every(Number.isFinite) && o.w > 0 && o.h > 0);
+  async function buildRedacted(J, marked, all) {
+    const src = await loadDoc(J.entry.bytes), out = await PDFDocument.create(), tag = "ScreensidePage" + Math.random().toString(36).slice(2) + "_";
+    const keep = all ? [] : J.pages.map((_, i) => i).filter(i => !marked.has(i));
     isolatePages(src, keep, marked, tag);
-    for (const [i, P] of ED.pages.entries()) {
+    for (const [i, P] of J.pages.entries()) {
       if (keep.includes(i)) { const [p] = await out.copyPages(src, [i]); out.addPage(p); continue; }
-      setTip(`Rebuilding page ${i + 1}…`);
-      const boxes = ED.objs.filter(o => o.page === i && o.type === "redact");
-      const { cv, scale } = await renderPage(ED.js, i + 1, { scale: 2.2 }), c = cv.getContext("2d"); c.fillStyle = "#000";
+      J.tip(`Rebuilding page ${i + 1}…`);
+      const boxes = redactBoxes(J, i);
+      if (marked.has(i) && !boxes.length) throw new Error(`Page ${i + 1} is marked but has no usable redaction box, so nothing was saved.`);
+      const { cv, scale } = await renderPage(J.js, i + 1, { scale: 2.2 }), c = cv.getContext("2d"); c.fillStyle = "#000";
       for (const b of boxes) c.fillRect(b.x * scale, b.y * scale, b.w * scale, b.h * scale);
       const img = await out.embedJpg(await canvasBytes(cv, "image/jpeg", 0.9)); out.addPage([P.w, P.h]).drawImage(img, { x: 0, y: 0, width: P.w, height: P.h });
     }
     relinkPages(out, tag, keep);
-    return await trimToPages(out) ? out : null;
+    if (!await trimToPages(out)) return null;
+    keepForms(out, [src]); return out;
   }
-  async function exportRedact() {
-    const marked = new Set(ED.objs.filter(o => o.type === "redact").map(o => o.page)), n = marked.size;
-    let out = await buildRedacted(marked, false), all = false;
-    if (!out) { out = await buildRedacted(marked, true); all = true; }
+  /* Opens the saved file again: a marked page must hold no text, and every box must come out dark when the page is drawn. */
+  async function verifyRedacted(J, data, marked) {
+    const js = await openJs(data);
+    try {
+      for (const i of marked) {
+        J.tip(`Checking page ${i + 1}…`);
+        if ((await (await js.getPage(i + 1)).getTextContent()).items.some(t => t.str.trim())) throw new Error(`Page ${i + 1} still holds text after redaction, so nothing was saved.`);
+        const { cv, scale } = await renderPage(js, i + 1, { scale: 2 }), c = cv.getContext("2d", { willReadFrequently: true });
+        for (const b of redactBoxes(J, i)) {
+          const x0 = clamp(Math.floor(b.x * scale) + 2, 0, cv.width), y0 = clamp(Math.floor(b.y * scale) + 2, 0, cv.height), x1 = clamp(Math.ceil((b.x + b.w) * scale) - 2, 0, cv.width), y1 = clamp(Math.ceil((b.y + b.h) * scale) - 2, 0, cv.height);
+          if (x1 <= x0 || y1 <= y0) continue;
+          const d = c.getImageData(x0, y0, x1 - x0, y1 - y0).data; let sum = 0; for (let k = 0; k < d.length; k += 4) sum += d[k] + d[k + 1] + d[k + 2];
+          if (sum / (d.length / 4 * 3) > 48) throw new Error(`A redaction box on page ${i + 1} did not come out black in the saved file, so nothing was saved.`);
+        }
+        cv.width = cv.height = 0;
+      }
+    } finally { js.destroy?.(); }
+  }
+  async function exportRedact(J) {
+    const marked = new Set(J.objs.filter(o => o.type === "redact").map(o => o.page)), n = marked.size;
+    let out = await buildRedacted(J, marked, false), all = false;
+    if (!out) { out = await buildRedacted(J, marked, true); all = true; }
     if (!out) throw new Error("This PDF could not be redacted safely.");
-    return { data: await out.save(), note: `Redacted ${n} page${n === 1 ? "" : "s"}${all ? ". Every page was rebuilt as a picture" : ""}. The hidden content is removed` };
+    const data = await out.save(); await verifyRedacted(J, data, marked);
+    return { data, note: `Redacted ${n} page${n === 1 ? "" : "s"}${all ? ". Every page was rebuilt as a picture" : ""}. The hidden content is removed` };
   }
-  async function exportCrop() {
-    const doc = await loadDoc(ED.entry.bytes); let n = 0;
+  async function exportCrop(J) {
+    const doc = await loadDoc(J.entry.bytes); let n = 0;
     doc.getPages().forEach((page, i) => {
-      const o = ED.objs.find(x => x.type === "crop" && (ED.cropAll || x.page === i)); if (!o) return;
+      const o = J.objs.find(x => x.type === "crop" && (J.cropAll || x.page === i)); if (!o) return;
       const v = viewInfo(page), x = clamp(o.x, 0, v.W), y = clamp(o.y, 0, v.H), w = Math.min(o.w, v.W - x), hh = Math.min(o.h, v.H - y); if (w < 4 || hh < 4) return;
       const [ax, ay] = viewToPdf(v, x, v.H - y), [bx, by] = viewToPdf(v, x + w, v.H - y - hh), box = [Math.min(ax, bx), Math.min(ay, by), Math.abs(bx - ax), Math.abs(by - ay)];
       page.setMediaBox(...box); page.setCropBox(...box); n++;
@@ -418,11 +456,18 @@
   async function finish() {
     commitText(); const mode = ED.mode, need = mode === "redact" ? "redact" : mode === "crop" ? "crop" : null;
     if (need ? !ED.objs.some(o => o.type === need) : !ED.objs.length) return toast(mode === "crop" ? "Drag a box around the part to keep first." : mode === "redact" ? "Drag a box over what to hide first." : "Nothing has been added yet.");
-    const btn = $("edFinish"); if (btn) btn.disabled = true; setTip("Building your PDF…");
+    if (ED.building) return;
+    const mine = ED, gen = TV.gen, state = () => JSON.stringify([mine.objs, mine.cropAll]), key = state(), here = () => ED === mine && TV.gen === gen;
+    const J = { entry: ED.entry, js: ED.js, pages: ED.pages.map(p => ({ w: p.w, h: p.h })), objs: JSON.parse(JSON.stringify(ED.objs)), assets: new Map(ED.assets), cropAll: ED.cropAll, tip: m => { if (here()) setTip(m); } };
+    const done = () => { mine.building = false; const b = $("edFinish"); if (b && here()) b.disabled = false; };
+    ED.building = true; const btn = $("edFinish"); if (btn) btn.disabled = true; setTip("Building your PDF…");
     try {
-      const r = mode === "redact" ? await exportRedact() : mode === "crop" ? await exportCrop() : { data: await exportEdits(), note: "Changes applied" };
-      tvFinish({ files: [one(ED.entry, ED.m.suffix, r.data)], note: r.note });
-    } catch (e) { console.warn(e); toast(e.message || "The PDF could not be built."); setTip(ED.m.tip); if (btn) btn.disabled = false; }
+      const r = mode === "redact" ? await exportRedact(J) : mode === "crop" ? await exportCrop(J) : { data: await exportEdits(J), note: "Changes applied" };
+      if (!here()) return;
+      if (state() !== key) { done(); setTip(ED.m.tip); return toast("The marks changed while the PDF was being built, so it was not saved. Press the button again."); }
+      tvFinish({ files: [one(J.entry, ED.m.suffix, r.data)], note: r.note });
+    } catch (e) { console.warn(e); if (!here()) return; done(); toast(e.message || "The PDF could not be built."); setTip(ED.m.tip); }
+    finally { mine.building = false; }
   }
-  App.editor = { open, get state() { return ED; } };
+  App.editor = { open, release, get state() { return ED; } };
 }

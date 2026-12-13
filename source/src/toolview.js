@@ -15,8 +15,18 @@ const freshDoc = async e => loadDoc(await bytesOf(e));
 /* gen changes whenever the open tool session ends (another tool, the same tool again, home); rev whenever its inputs change.
    Async work captures both and drops its result if either moved on. */
 const TV = { t: null, files: [], opts: {}, out: null, err: "", busy: false, dyn: null, statusEl: null, x: {}, gen: 0, rev: 0 };
+/* object URLs made for thumbnails and previews of the current inputs; released whenever those inputs or the tool change */
+const tempUrls = new Set();
+const tempUrl = blob => { const u = URL.createObjectURL(blob); tempUrls.add(u); return u; };
+const releaseUrls = () => { for (const u of tempUrls) URL.revokeObjectURL(u); tempUrls.clear(); };
+/* pdf.js documents opened for files no longer in the list */
+const releaseFiles = (old, keep = []) => { for (const e of old) if (!keep.includes(e) && e.js) { Promise.resolve(e.js).then(j => j.destroy?.(), () => {}); e.js = null; } };
+const abortErr = () => Object.assign(new Error("Stopped."), { name: "AbortError" });
+/* runs fn on every item, at most n at a time */
+async function inPool(items, n, fn) { const it = items[Symbol.iterator](); await Promise.all(Array.from({ length: Math.min(n, items.length) }, async () => { for (const x of it) await fn(x); })); }
 function openTool(t, files) {
-  Object.assign(TV, { t, files: [], opts: {}, out: null, err: "", busy: false, dyn: null, x: {}, loading: false, gen: TV.gen + 1 });
+  TV.job?.abort(); releaseUrls(); releaseFiles(TV.files);
+  Object.assign(TV, { t, files: [], opts: {}, out: null, err: "", busy: false, job: null, dyn: null, x: {}, loading: false, gen: TV.gen + 1 });
   for (const o of t.options || []) if (o.id) TV.opts[o.id] = o.default;
   Object.assign(TV.opts, t.preset || {});
   drawBench(); if (files?.length) tvAdd(files);
@@ -29,7 +39,7 @@ async function tvAdd(list) {
   const t = TV.t; let added = 0;
   for (const f of list) {
     const kind = kindOf(f);
-    if (!accepts(t, kind)) { toast(`${f.name}: ${t.name} takes ${acceptText(t)} files.`); continue; }
+    if (!accepts(t, kind)) { const old = /^(doc|xls|ppt)$/.test(kind) && t.accept.includes(kind + "x"); toast(old ? `${f.name}: old binary Office files cannot be read here. Open it in Office or LibreOffice and save it as .${kind}x first.` : `${f.name}: ${t.name} takes ${acceptText(t)} files.`); continue; }
     if (!t.multi) TV.files = [];
     TV.files.push({ file: f, name: f.name, size: f.size, kind }); added++;
   }
@@ -38,9 +48,11 @@ async function tvAdd(list) {
 /* (Re)loads the current file list; a file-list edit while loading restarts it, so the latest call always clears TV.loading. */
 async function tvPrep() {
   const t = TV.t, gen = TV.gen, rev = ++TV.rev, files = TV.files, live = () => TV.gen === gen && TV.rev === rev;
+  releaseUrls(); releaseFiles(TV.prepped || [], files); TV.prepped = [...files];
   TV.out = null; TV.err = ""; TV.dyn = null; TV.x = {}; TV.loading = true; drawBench();
   try {
-    await Promise.all(files.filter(e => e.kind === "pdf" && (e.prep || !e.bytes)).map(e => e.prep ||= prepPdf(e, t)));
+    /* two files are read at a time, so a large batch does not hold every file in memory at once */
+    await inPool(files.filter(e => e.kind === "pdf" && (e.prep || !e.bytes)), 2, e => e.prep ||= prepPdf(e, t));
     if (live() && t.prepare && files.every(e => !e.err)) { const opts = { ...TV.opts }; try { const dyn = await t.prepare(files, opts); if (live()) TV.dyn = dyn; } finally { if (live()) Object.assign(TV.opts, opts); } }
   } catch (e) { if (live()) TV.err = e?.message || String(e); }
   if (!live()) return;
@@ -53,7 +65,12 @@ function canShare(f) { try { return !!navigator.canShare?.({ files: [new File([f
 async function shareFile(f) { try { await navigator.share({ files: [new File([f.blob], f.name, { type: f.blob.type })], title: f.name }); } catch (e) { if (e?.name !== "AbortError") toast("Sharing is not available here. Download the file instead."); } }
 $("toolFile").addEventListener("change", e => tvAdd([...e.target.files]));
 const progress = msg => { if (TV.statusEl) TV.statusEl.textContent = msg; };
-const inputsChanged = () => { if (TV.loading) return tvPrep(); TV.rev++; TV.out = null; };
+const inputsChanged = () => { if (TV.loading) return tvPrep(); cancelRun("The files changed, so the run was stopped. Run it again."); TV.rev++; TV.out = null; };
+/* a result belongs to the options it was made with: changing one takes the result (and its Download, Preview, Share and
+   hand-off buttons) off the page at once, and a run still going is dropped when it ends */
+const optsChanged = () => { if (TV.loading) return; TV.rev++; cancelRun("The options changed, so the run was stopped. Run it again."); if (TV.out) { TV.out = null; $("bench").querySelector(".panel.res.tvres")?.remove(); } };
+/* stops the running job: its signal aborts workers, its progress calls throw, and whatever it returns is dropped */
+function cancelRun(msg) { const ac = TV.job; if (!ac) return; ac.abort(); TV.job = null; TV.busy = false; TV.rev++; TV.err = msg; drawBench(); }
 function normOut(res) {
   const o = Array.isArray(res) ? { files: res } : res;
   o.files = (o.files || []).map(f => { const blob = toBlob(f.data, MIME[extOf(f.name)]); return { ...f, blob, size: blob.size }; });
@@ -62,22 +79,24 @@ function normOut(res) {
 async function tvRun() {
   const t = TV.t; if (TV.busy) return;
   if (TV.files.length < (t.min || 1)) { TV.err = `Add at least ${t.min} files.`; return drawBench(); }
-  const gen = TV.gen, rev = TV.rev, job = { files: [...TV.files], opts: { ...TV.opts }, dyn: TV.dyn, x: TV.x };
-  const mine = () => TV.gen === gen && TV.rev === rev;
-  TV.busy = true; TV.err = ""; TV.out = null; drawBench(); progress("Working…"); await sleep0();
-  try { const res = await t.run({ ...job, progress: msg => { if (mine()) progress(msg); } }); if (TV.gen !== gen) return; if (mine()) TV.out = normOut(res); }
-  catch (e) { console.warn(e); if (TV.gen !== gen) return; if (mine()) TV.err = e?.message || String(e); }
-  TV.busy = false; drawBench();
+  const gen = TV.gen, rev = TV.rev, ac = new AbortController(), job = { files: [...TV.files], opts: { ...TV.opts }, dyn: TV.dyn, x: TV.x };
+  const mine = () => TV.gen === gen && TV.rev === rev && !ac.signal.aborted;
+  TV.busy = true; TV.job = ac; TV.err = ""; TV.out = null; drawBench(); progress("Working…"); await sleep0();
+  try { const res = await t.run({ ...job, signal: ac.signal, progress: msg => { if (ac.signal.aborted) throw abortErr(); if (mine()) progress(msg); } }); if (mine()) TV.out = normOut(res); }
+  catch (e) { if (!ac.signal.aborted) console.warn(e); if (mine()) TV.err = e?.message || String(e); }
+  if (TV.job !== ac) return;
+  TV.job = null; TV.busy = false; drawBench();
 }
 function tvFinish(res) { TV.out = normOut(res); TV.err = ""; App.show("tool"); drawBench(); }
 function handoff(id, files) { App.pending = files; if (location.hash.slice(1) === id) App.go(); else location.hash = id; }
 async function tryDownload(name, data) { try { await saveFile(name, data); } catch (e) { toast(saveErrorText(e)); } }
 
 function fieldEl(o) {
-  const id = "o-" + o.id, v = TV.opts[o.id], set = (val, redraw) => { TV.opts[o.id] = val; if (redraw) drawBench(); };
+  const id = "o-" + o.id, v = TV.opts[o.id], set = (val, redraw) => { if (Object.is(TV.opts[o.id], val)) return; TV.opts[o.id] = val; optsChanged(); if (redraw) drawBench(); };
   let input;
   if (o.type === "info") return h("div", { class: "field wide" }, h("small", {}, o.label));
   if (o.type === "select") input = h("select", { id, onchange: e => set(e.target.value, true) }, o.choices.map(([val, lab]) => h("option", { value: val, selected: String(v) === String(val) }, lab)));
+  else if (o.type === "multi") input = h("select", { id, multiple: true, size: Math.min(8, Math.max(3, o.choices.length)), onchange: e => set([...e.target.selectedOptions].map(x => x.value)) }, o.choices.map(([val, lab]) => h("option", { value: val, selected: (v || []).includes(val) }, lab)));
   else if (o.type === "check") return h("div", { class: "field" + (o.wide ? " wide" : "") }, h("label", { class: "ck", for: id }, h("input", { type: "checkbox", id, checked: !!v, onchange: e => set(e.target.checked, true) }), o.label), o.hint && h("small", {}, o.hint));
   else if (o.type === "range") { const lab = h("small", {}, (o.fmt || String)(v)); input = h("input", { type: "range", id, min: o.min, max: o.max, step: o.step || 1, value: v, oninput: e => { set(+e.target.value); lab.textContent = (o.fmt || String)(+e.target.value); } }); return h("div", { class: "field" }, h("label", { for: id }, o.label), input, lab); }
   else if (o.type === "textarea") input = h("textarea", { id, placeholder: o.placeholder || "", oninput: e => set(e.target.value) }, v || "");
@@ -109,7 +128,8 @@ function drawBench() {
       if (opts.length) kids.push(h("div", { class: "panel" }, h("h3", {}, "Options"), h("div", { class: "fields" }, opts.map(fieldEl))));
       if (t.preview && !blocked) kids.push(t.preview(TV));
       TV.statusEl = h("span", { class: "status" + (TV.err ? " err" : ""), role: "status" }, TV.err || (TV.loading ? "Reading…" : ""));
-      kids.push(h("div", { class: "runrow" }, h("button", { class: "btn primary big", disabled: TV.busy || blocked, onclick: tvRun }, TV.busy ? "Working…" : t.verb || t.name), TV.statusEl));
+      kids.push(h("div", { class: "runrow" }, h("button", { class: "btn primary big", disabled: TV.busy || blocked, onclick: tvRun }, TV.busy ? "Working…" : t.verb || t.name),
+        TV.busy && h("button", { class: "btn", onclick: () => cancelRun("Stopped. Nothing was saved.") }, "Stop"), TV.statusEl));
     }
     if (t.editor && TV.err) kids.push(h("p", { class: "status err" }, TV.err));
     if (TV.out) kids.push(resultPanel(t, TV.out));
@@ -119,13 +139,13 @@ function drawBench() {
 function resultPanel(t, o) {
   const next = TOOLS.filter(x => x.accept.includes("pdf") && x.id !== t.id && !x.base && !x.link);
   const rows = o.files.map(f => h("div", { class: "frow" },
-    h("span", { class: "nm", title: f.name }, f.name), h("span", { class: "mt" }, (f.sizeText || fmtSize(f.size)) + (f.note ? " · " + f.note : "")),
+    h("span", { class: "nm", title: f.name }, f.name), h("span", { class: "mt" }, (f.sizeText || fmtSize(f.size)) + (f.note ? " · " + f.note : "") + (f.locked ? " · opens only with its password" : "")),
     extOf(f.name) === "pdf" && h("select", { "aria-label": "Continue in another tool", onchange: e => { if (e.target.value) handoff(e.target.value, [new File([f.blob], f.name, { type: "application/pdf" })]); } },
       h("option", { value: "" }, "Continue in…"), next.map(x => h("option", { value: x.id }, x.name))),
-    extOf(f.name) === "pdf" && h("button", { class: "btn", html: ic("eye") + "Preview", onclick: async () => App.editor.open(TOOL.reader, { name: f.name, bytes: new Uint8Array(await f.blob.arrayBuffer()) }) }),
+    extOf(f.name) === "pdf" && !f.locked && h("button", { class: "btn", html: ic("eye") + "Preview", onclick: async () => App.editor.open(TOOL.reader, { name: f.name, bytes: new Uint8Array(await f.blob.arrayBuffer()) }) }),
     canShare(f) && h("button", { class: "btn", onclick: () => shareFile(f) }, "Share"),
     h("button", { class: "btn primary", html: ic("down") + "Download", onclick: () => tryDownload(f.name, f.blob) })));
-  return h("div", { class: "panel res" }, h("div", { class: "ok" + (o.warn ? " warn" : ""), html: ic(o.warn ? "x" : "check") + esc(o.note || "Done") }), o.el, rows,
+  return h("div", { class: "panel res tvres" }, h("div", { class: "ok" + (o.warn ? " warn" : ""), html: ic(o.warn ? "x" : "check") + esc(o.note || "Done") }), o.el, rows,
     o.text != null && h("div", { class: "textout", tabindex: 0 }, o.text),
     h("div", { class: "runrow" },
       o.files.length > 1 && h("button", { class: "btn", html: ic("down") + "Download all (.zip)", onclick: async () => tryDownload(t.id + ".zip", await makeZip(o.files.map(f => ({ name: f.name, data: f.blob })))) }),

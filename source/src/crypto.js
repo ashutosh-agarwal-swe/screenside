@@ -24,7 +24,15 @@ async function pdfPwHash(pw, salt, u = new Uint8Array(0)) {
   }
   return k.slice(0, 32);
 }
+/* AES-256 PDF passwords are cut to their first 127 bytes after normalizing; a longer one is refused rather than cut without telling */
+const PW_MAX_BYTES = 127;
+const pwBytes = pw => new TextEncoder().encode(String(pw).normalize("NFKC")).length;
+function checkPwLength(pw, what = "The password") {
+  const n = pwBytes(pw); if (n > PW_MAX_BYTES) throw new Error(`${what} is ${n} bytes long, but a PDF password can be at most ${PW_MAX_BYTES} bytes (about 127 plain letters, fewer with accents or other scripts). Choose a shorter one.`);
+}
+const PW_HINT = "Up to 127 bytes: about 127 plain letters, fewer with accents or other scripts.";
 async function encryptPdf(bytes, userPw, ownerPw = userPw, P = -4) {
+  checkPwLength(userPw); checkPwLength(ownerPw);
   const te = new TextEncoder(), pwb = p => te.encode(p.normalize("NFKC")).slice(0, 127), rnd = n => crypto.getRandomValues(new Uint8Array(n)), Z = new Uint8Array(16);
   const cbc = aesCbcEnc, hash = pdfPwHash;
   const doc = await PDFDocument.load(bytes, { updateMetadata: false }), ctx = doc.context;

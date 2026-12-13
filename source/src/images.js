@@ -10,7 +10,7 @@ async function encodeCanvas(cv, fmt, q = 0.9) {
   if (fmt === "webp" && blob.type !== "image/webp") throw new Error("This browser cannot save WebP pictures. Pick JPG or PNG.");
   return new Uint8Array(await blob.arrayBuffer());
 }
-const preview = files => h("div", { class: "imgprev" }, files.filter(f => IMG_TYPES[extOf(f.name)]).slice(0, 6).map(f => h("img", { alt: f.name, src: URL.createObjectURL(new Blob([f.data], { type: IMG_TYPES[extOf(f.name)] })) })));
+const preview = files => h("div", { class: "imgprev" }, files.filter(f => IMG_TYPES[extOf(f.name)]).slice(0, 6).map(f => h("img", { alt: f.name, src: tempUrl(new Blob([f.data], { type: IMG_TYPES[extOf(f.name)] })) })));
 const optFmt = (keep = true) => ({ id: "fmt", label: "Save as", type: "select", default: keep ? "keep" : "jpg", choices: [...(keep ? [["keep", "Same as the original"]] : []), ["jpg", "JPG"], ["png", "PNG"], ["webp", "WebP"]] });
 const optQ = { id: "q", label: "Quality", type: "range", min: 30, max: 100, default: 85, fmt: v => v + "%", show: o => o.fmt !== "png" };
 function imgTool(def) {
@@ -37,8 +37,10 @@ imgTool({ id: "resize-image", name: "Resize Image", icon: "crop", keys: "scale s
     { id: "w", label: "Width (px)", type: "number", default: 1200, show: o => o.by !== "h" && o.by !== "pct" }, { id: "h", label: "Height (px)", type: "number", default: 800, show: o => ["h", "fit", "exact"].includes(o.by) },
     { id: "pct", label: "Percentage", type: "number", default: 50, show: o => o.by === "pct" }, optFmt(), optQ],
   each: (cv, o) => {
-    const W = cv.width, H = cv.height, k = o.by === "w" ? o.w / W : o.by === "h" ? o.h / H : o.by === "pct" ? o.pct / 100 : o.by === "fit" ? Math.min(o.w / W, o.h / H) : null;
-    const [w, hh] = k ? [W * k, H * k] : [o.w, o.h]; if (!(w >= 1 && hh >= 1) || w * hh > 268e6) throw new Error("Choose a size between 1 pixel and about 16,000 by 16,000.");
+    const W = cv.width, H = cv.height, used = { w: [o.w], h: [o.h], pct: [o.pct], fit: [o.w, o.h], exact: [o.w, o.h] }[o.by] || [];
+    if (!used.every(v => Number.isFinite(v) && v > 0)) throw new Error(o.by === "pct" ? "Enter a percentage above 0." : "Enter a width and height above 0 pixels.");
+    const k = o.by === "w" ? o.w / W : o.by === "h" ? o.h / H : o.by === "pct" ? o.pct / 100 : o.by === "fit" ? Math.min(o.w / W, o.h / H) : null;
+    const [w, hh] = k == null ? [o.w, o.h] : [W * k, H * k]; if (!(w >= 1 && hh >= 1) || w * hh > 268e6) throw new Error("That gives a picture under 1 pixel or over about 16,000 by 16,000. Choose another size.");
     const [out, c] = newCanvas(w, hh); c.imageSmoothingQuality = "high"; c.drawImage(cv, 0, 0, out.width, out.height); return { cv: out };
   } });
 imgTool({ id: "compress-image", name: "Compress Image", icon: "compress", keys: "reduce file size smaller optimize shrink", desc: "Make pictures smaller files by lowering quality and size, for email and upload limits.", suffix: "-small",

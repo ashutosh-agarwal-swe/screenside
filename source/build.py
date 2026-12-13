@@ -15,12 +15,22 @@ Also updates the page size quoted in README.md.
 """
 import base64, gzip, hashlib, json, pathlib, re, struct, zlib
 
+
+class BuildError(Exception):
+    pass
+
+
+def check(ok, message):
+    # a mandatory build check; unlike assert, it still runs under python -O
+    if not ok:
+        raise BuildError(message)
+
 here = pathlib.Path(__file__).resolve().parent
 root, src, vendor = here.parent, here / "src", here / "vendor"
 
 site = json.loads((here / "site.json").read_text(encoding="utf-8"))
 for key in ("kofi", "source"):
-    assert site[key] == "" or site[key].startswith("https://"), f"site.json: {key} must be empty or an https:// link"
+    check(site[key] == "" or site[key].startswith("https://"), f"site.json: {key} must be empty or an https:// link")
 
 PARTS = ["core.js", "toolview.js", "convert.js", "hwp.js", "indd.js", "crypto.js", "tools.js", "tools2.js", "tools3.js", "pdfa.js", "compare.js", "ocr.js", "editor.js", "organize.js", "../vendor/qr/qrcode.js", "textdev.js", "images.js", "boot.js"]
 APP = "\n".join(f"/* ===== {p} ===== */\n" + (src / p).read_text(encoding="utf-8") for p in PARTS)
@@ -51,7 +61,7 @@ def lib_bytes(name):
         # downloaded, start-up reads the language code from the wrong field ("data" instead of "code") and fails.
         # Handing the data over directly is what lets this page run with every outgoing connection blocked.
         bad, good = b'"string"==typeof t?t:t.data})).join("+")', b'"string"==typeof t?t:t.code})).join("+")'
-        assert data.count(bad) == 1, "worker.min.js is not the expected Tesseract.js 7.0.0 build"
+        check(data.count(bad) == 1, "worker.min.js is not the expected Tesseract.js 7.0.0 build")
         data = data.replace(bad, good)
     return data
 
@@ -95,28 +105,38 @@ pdfjsLib.GlobalWorkerOptions.workerSrc = embeddedLib("worker");
 const PDFJS_EXTRA = { wasmUrl: "embedded/", useWorkerFetch: false, BinaryDataFactory: class { async fetch({ filename }) { const u = embeddedBytes("wasm/" + filename); if (!u) throw new Error("not bundled: " + filename); return u; } } };
 '''
 
+# The PDF/A engine is a prebuilt binary; the build stops if it is not exactly the reviewed release
+# (@okathira/ghostpdl-wasm 1.1.0, Ghostscript 10.06.0). Change these only together with THIRD-PARTY-NOTICES.md.
+PINNED = {
+    "gs/gs.js": "5e7e3b3dfc7afc5e60de8dd6dab66145c75afb74f7d671f711f390b3bb69c6d0",
+    "gs/gs.wasm": "e8aaf3af75da65fe0af8d49b30fa717e4ff13eedbbdc0cdd5700f54fb8f667e6",
+}
+for f, digest in PINNED.items():
+    check(hashlib.sha256((vendor / f).read_bytes()).hexdigest() == digest, f"vendor/{f} is not the pinned build (see PINNED in build.py)")
+
+
 def build(name, with_ocr):
     js = re.sub(r"/\*PROLOGUE\*/.*?/\*END\*/", lambda m: PROLOGUE % ("true" if with_ocr else "false"), APP, flags=re.S)
     html = re.sub(r"<link[^>]*fonts\.g[^>]*>\n", "", HEAD)   # no web fonts: the page loads nothing from outside
     libs = dict(LIBS, **OCR_LIBS) if with_ocr else LIBS
     html = html.replace('<script src="./vendor/pdf-lib.min.js"></script>\n<script src="./vendor/jszip.min.js"></script>', "<!--LIBS-->")
-    assert "vendor/pdf-lib" not in html and "fonts.googleapis" not in html
+    check("vendor/pdf-lib" not in html and "fonts.googleapis" not in html, "head.html still links a library or a web font")
     # The policy names the exact script by its hash, so nothing else inline can run, and forbids every outgoing connection.
     script_hash = base64.b64encode(hashlib.sha256(("\n" + js + "\n").encode()).digest()).decode()
     csp = ("default-src 'none'; script-src 'sha256-%s' 'wasm-unsafe-eval' blob:; worker-src blob:; child-src blob:; style-src 'unsafe-inline'; img-src blob: data:; "
            "connect-src 'none'; font-src 'none'; media-src 'none'; object-src 'none'; frame-src 'none'; manifest-src 'none'; form-action 'none'; base-uri 'none'") % script_hash
     html = html.replace("<!--CSP-->", f'<meta http-equiv="Content-Security-Policy" content="{csp}">')
     before, after = html.split("/*__SCRIPT__*/")
-    assert before.endswith('<script type="module">\n') and after.startswith("\n</script>")
+    check(before.endswith('<script type="module">\n') and after.startswith("\n</script>"), "head.html: the script placeholder is not alone in its <script type=\"module\">")
     head_part, tail_part = before.split("<!--LIBS-->")
     data = (head_part + embed(libs) + tail_part + js + after).encode("utf-8")
     # every embedded block must decode back to the vendor file it was built from
     text = data.decode("utf-8")
     for f, i in libs.items():
         m = re.search(r'<script type="application/octet-stream" id="' + re.escape(i) + r'"( data-gz)?(?: data-lazy)?>([^<]*)</script>', text)
-        assert m, f"{name}: embedded block {i} is missing"
+        check(m, f"{name}: embedded block {i} is missing")
         raw = base64.b64decode(m.group(2))
-        assert (gzip.decompress(raw) if m.group(1) else raw) == lib_bytes(f), f"{name}: embedded block {i} does not round-trip"
+        check((gzip.decompress(raw) if m.group(1) else raw) == lib_bytes(f), f"{name}: embedded block {i} does not round-trip")
     (root / name).write_bytes(data)
     fingerprint = hashlib.sha256(data).hexdigest()
     print(f"{name}: {len(data) / 1e6:.1f} MB  SHA-256 {fingerprint}")

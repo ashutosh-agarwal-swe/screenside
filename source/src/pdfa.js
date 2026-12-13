@@ -20,7 +20,9 @@ const GS_WORKER = `onmessage = async ({ data: { wasm, args, files } }) => {
     postMessage({ done: true, rc, out, log, ...seen }, out ? [out.buffer] : []);
   } catch (e) { postMessage({ done: true, rc: -1, log: [...log, String(e?.message || e)], ...seen }); }
 };`;
-async function ghostscript(args, files, onPage) {
+/* stops after `ms` or when the running tool is stopped, and always ends the worker */
+async function ghostscript(args, files, onPage, { signal = TV.job?.signal, ms = 20 * 60e3 } = {}) {
+  if (signal?.aborted) throw abortErr();
   const [js, wasm] = await Promise.all([lazyBytes("gs/gs.js"), lazyBytes("gs/gs.wasm")]);
   /* gs.js is an ES module; it is joined to the worker as a classic script, since a worker started from a page opened as a file cannot load another blob */
   let src = new TextDecoder().decode(js);
@@ -29,11 +31,14 @@ async function ghostscript(args, files, onPage) {
   const wUrl = URL.createObjectURL(new Blob([src, "\n;\n", GS_WORKER], { type: "text/javascript" }));
   const w = new Worker(wUrl);
   try {
+    let timer, stop;
     return await new Promise((res, rej) => {
-      w.onmessage = ({ data: d }) => d.done ? res(d) : onPage?.(d.page);
+      timer = setTimeout(() => rej(new Error("The converter took longer than 20 minutes and was stopped. Try a smaller file.")), ms);
+      stop = () => rej(abortErr()); signal?.addEventListener("abort", stop);
+      w.onmessage = ({ data: d }) => { if (d.done) res(d); else try { onPage?.(d.page); } catch {} };
       w.onerror = e => rej(new Error("The PDF/A converter could not start in this browser." + (e.message ? ` (${e.message})` : "")));
       w.postMessage({ wasm: wasm.slice(), args, files });
-    });
+    }).finally(() => { clearTimeout(timer); signal?.removeEventListener("abort", stop); });
   } finally { w.terminate(); URL.revokeObjectURL(wUrl); }
 }
 /* what Ghostscript leaves non-conforming or drops: annotations not marked for printing (it removes them, links included),

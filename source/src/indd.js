@@ -36,11 +36,12 @@ function inddPacket(xml) {
       .filter(p => /jpe?g/i.test(p.fmt) && p.b64).sort((a, b) => a.n - b.n);
     if (!pages.length) continue;
     const ms = xmpKid(d, "MaxPageSize"), u = ms && INDD_UNIT[xmpProp(ms, "unit")] || 0;
-    return { pages, tool, date, max: u ? [+xmpProp(ms, "w") * u, +xmpProp(ms, "h") * u] : null };
+    return { pages, tool, date, total: +prop("NPages") || 0, max: u ? [+xmpProp(ms, "w") * u, +xmpProp(ms, "h") * u] : null };
   }
   return { pages: [], tool, date, own: /application\/x-indesign/.test(prop("format")) };
 }
-async function inddToPdf(bytes, name) {
+/* report.info gets what the PDF cannot show as it is in InDesign: pages without a preview, previews that could not be read, a guessed page size */
+async function inddToPdf(bytes, name, report) {
   if (bytes.length < 16 || INDD_GUID.some((b, i) => bytes[i] !== b)) throw new Error(`${name} is not an InDesign document.`);
   const utf8 = new TextDecoder();
   let best = null, last = 0;
@@ -54,12 +55,17 @@ async function inddToPdf(bytes, name) {
   const fix = "In InDesign, turn on Preferences > File Handling > Always Save Preview Images with Documents, save the file, and try again.";
   if (!best) throw new Error(`${name} holds no page previews. ${fix}`);
   if (last > best.date) throw new Error(`${name} was last saved without page previews; the ones inside are from an older version. ${fix}`);
-  const doc = await PDFDocument.create();
+  const doc = await PDFDocument.create(), bad = [], sized = best.max?.every(v => v > 0 && v < 14400);
   for (const p of best.pages) {
-    let img; try { img = await doc.embedJpg(Uint8Array.from(atob(p.b64.replace(/\s+/g, "")), c => c.charCodeAt(0))); } catch { continue; }
-    const [mw, mh] = best.max?.every(v => v > 0 && v < 14400) ? best.max : [612, 792], k = Math.min(mw / img.width, mh / img.height);
+    let img; try { img = await doc.embedJpg(Uint8Array.from(atob(p.b64.replace(/\s+/g, "")), c => c.charCodeAt(0))); } catch { bad.push(p.n || "?"); continue; }
+    const [mw, mh] = sized ? best.max : [612, 792], k = Math.min(mw / img.width, mh / img.height);
     doc.addPage([img.width * k, img.height * k]).drawImage(img, { x: 0, y: 0, width: img.width * k, height: img.height * k });
   }
   if (!doc.getPageCount()) throw new Error(`${name}: its page previews could not be read. The file may be damaged.`);
+  const n = doc.getPageCount(), shown = best.pages.map(p => p.n).filter(x => x && !bad.includes(x));
+  if (best.total > n) report?.info.push(`${name} has ${best.total} pages but holds a preview of only ${n}${shown.length ? ` (page${shown.length === 1 ? "" : "s"} ${shown.join(", ")})` : ""}, so the PDF has ${n} page${n === 1 ? "" : "s"}`);
+  if (bad.length) report?.info.push(`${name}: the preview of page ${bad.join(", ")} could not be read and is left out`);
+  if (!sized) report?.info.push(`${name} does not record its page size, so the pages are sized to fit US Letter`);
+  else if (n > 1) report?.info.push(`${name}: every page is sized from the document's largest page, keeping each preview's shape`);
   return await doc.save();
 }

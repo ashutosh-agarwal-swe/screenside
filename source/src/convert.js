@@ -104,13 +104,13 @@ async function krFonts(doc) {
 }
 /* ---------- blocks -> PDF: a small text layout engine ----------
    block: { type: "h"|"p"|"li"|"table"|"break", level, ordered, n, runs: [{ text, b, i, m }], rows } */
-async function blocksToPdf(blocks, { size = "a4", land = false, margin = 56, fs = 11, kr = false } = {}) {
+async function blocksToPdf(blocks, { size = "a4", land = false, margin = 56, fs = 11, kr = false, report } = {}) {
   const doc = await PDFDocument.create();
   /* Korean text: the bundled Noto Sans KR, subset to the characters used; the bold face has no Hanja, so those fall back to regular */
   const F = kr ? await krFonts(doc) : { r: await doc.embedFont(StandardFonts.Helvetica), b: await doc.embedFont(StandardFonts.HelveticaBold), i: await doc.embedFont(StandardFonts.HelveticaOblique),
     bi: await doc.embedFont(StandardFonts.HelveticaBoldOblique), m: await doc.embedFont(StandardFonts.Courier) };
   let [PW, PH] = size === "letter" ? [612, 792] : [595.28, 841.89]; if (land) [PW, PH] = [PH, PW];
-  const CW = PW - 2 * margin; let page, y, dirty = false;
+  const CW = PW - 2 * margin; let page, y, dirty = false, cutLong = 0;
   const newPage = () => { page = doc.addPage([PW, PH]); y = PH - margin; dirty = false; };
   newPage();
   const fontOf = (st, t) => { const f = st.m ? F.m : F[(st.b ? "b" : "") + (st.i ? "i" : "") || "r"]; return kr && t && f !== F.r && !canEncode(f, t) ? F.r : f; };
@@ -143,7 +143,8 @@ async function blocksToPdf(blocks, { size = "a4", land = false, margin = 56, fs 
         if (i < ch.length) { lines.push([]); x = 0; }
       }
     }
-    return lines.slice(0, maxLines);
+    if (lines.length > maxLines) { cutLong++; return lines.slice(0, maxLines); }
+    return lines;
   }
   async function drawLine(segs, x0, yb, sz, width) {
     if (segs.some(s => RTL_RE.test(s.t))) {   /* right-to-left line: let the browser order and shape the whole line, then set it flush right */
@@ -170,23 +171,36 @@ async function blocksToPdf(blocks, { size = "a4", land = false, margin = 56, fs 
     }
     y -= after;
   }
+  /* a table wider than TABLE_COLS columns is printed in groups of columns, one after the other, so no column is dropped */
   async function table(rows) {
-    const ncol = Math.min(40, Math.max(0, ...rows.map(r => r.length))); if (!ncol) return;
+    const all = rows.reduce((m, r) => Math.max(m, r.length), 0);
+    for (let c0 = 0; c0 < all; c0 += TABLE_COLS) {
+      if (all > TABLE_COLS) await para([{ text: `Columns ${c0 + 1} to ${Math.min(all, c0 + TABLE_COLS)} of ${all}`, b: true }], { sz: fs - 1, before: c0 ? fs : 0, after: 2, keep: 2 });
+      await tablePart(all > TABLE_COLS ? rows.map(r => r.slice(c0, c0 + TABLE_COLS)) : rows);
+    }
+  }
+  async function tablePart(rows) {
+    const ncol = rows.reduce((m, r) => Math.max(m, r.length), 0); if (!ncol) return;
     const sz = ncol <= 5 ? fs - 1 : ncol <= 9 ? fs - 2.5 : 6.5, pad = 3, lh = sz * 1.25;
     let widths = Array(ncol).fill(24);
     for (const [ri, r] of rows.slice(0, 300).entries()) r.slice(0, ncol).forEach((c, i) => { widths[i] = Math.max(widths[i], Math.min(CW * 0.5, measure(cleanText(c).slice(0, 80), { b: ri === 0 }, sz) + 2 * pad + 3)); });
     const total = widths.reduce((a, b) => a + b, 0); if (total > CW) widths = widths.map(w => w * CW / total);
     const tw = widths.reduce((a, b) => a + b, 0), line = (x1, y1, x2, y2) => page.drawLine({ start: { x: x1, y: y1 }, end: { x: x2, y: y2 }, thickness: 0.4, color: rgb(.6, .62, .68) });
     y -= 4; let top = true;
+    const perPage = Math.max(1, Math.floor((PH - 2 * margin - 2 * pad) / lh));
     for (const [ri, r] of rows.entries()) {
-      const maxLines = Math.floor((PH - 2 * margin - 2 * pad) / lh);
-      const cells = Array.from({ length: ncol }, (_, i) => wrap([{ text: String(r[i] ?? ""), b: ri === 0 }], sz, widths[i] - 2 * pad, maxLines));
-      const nl = Math.min(maxLines, Math.max(1, ...cells.map(c => c.length))), rh = nl * lh + 2 * pad;
-      if (y - rh < margin) { newPage(); top = true; }
-      if (top) { line(margin, y, margin + tw, y); top = false; }
-      let x = margin;
-      for (const [i, c] of cells.entries()) { for (const [li, L] of c.slice(0, nl).entries()) await drawLine(L, x + pad, y - pad - sz - li * lh + sz * 0.12, sz, widths[i] - 2 * pad); line(x, y, x, y - rh); x += widths[i]; }
-      line(x, y, x, y - rh); line(margin, y - rh, margin + tw, y - rh); y -= rh; dirty = true;
+      const cells = Array.from({ length: ncol }, (_, i) => wrap([{ text: String(r[i] ?? ""), b: ri === 0 }], sz, widths[i] - 2 * pad));
+      const total = cells.reduce((m, c) => Math.max(m, c.length), 1);
+      /* a row taller than the space left goes to a new page; a row taller than a whole page carries on over the next pages */
+      for (let from = 0; from < total;) {
+        let fit = Math.floor((y - margin - 2 * pad) / lh);
+        if (fit < Math.min(total - from, perPage)) { newPage(); top = true; fit = perPage; }
+        const nl = Math.min(total - from, fit), rh = nl * lh + 2 * pad;
+        if (top) { line(margin, y, margin + tw, y); top = false; }
+        let x = margin;
+        for (const [i, c] of cells.entries()) { for (const [li, L] of c.slice(from, from + nl).entries()) await drawLine(L, x + pad, y - pad - sz - li * lh + sz * 0.12, sz, widths[i] - 2 * pad); line(x, y, x, y - rh); x += widths[i]; }
+        line(x, y, x, y - rh); line(margin, y - rh, margin + tw, y - rh); y -= rh; dirty = true; from += nl;
+      }
     }
     y -= fs;
   }
@@ -199,10 +213,16 @@ async function blocksToPdf(blocks, { size = "a4", land = false, margin = 56, fs 
     else if (!b.runs.length || !b.runs.some(r => r.text.trim())) y -= fs * 0.7;
     else await para(b.runs, { after: b.tight ? 0 : fs * 0.55 });
   }
+  if (cutLong) report?.cut.push(`${plural(cutLong, "passage")} longer than 20,000 lines ${cutLong === 1 ? "was" : "were"} cut short`);
   return await doc.save();
 }
 
-/* ---------- parsers: file bytes -> blocks ---------- */
+/* ---------- parsers: file bytes -> blocks ----------
+   A parser notes in the report what it left out: hidden content (unless o.hidden asks for it), anything a size limit
+   dropped (cut: the tool asks before giving a partial PDF), formulas without a saved result, and other warnings. */
+const convReport = () => ({ hidden: [], cut: [], uncalc: 0, info: [], cells: 0 });
+const TABLE_COLS = 20, TABLE_MAX_CELLS = 1e6, SHEET_MAX_COLS = 16384;
+const xmlOn = (e, attr) => !!e && !["0", "false", "off"].includes(e.getAttribute(attr));
 function decodeText(bytes) {
   if (bytes[0] === 0xFF && bytes[1] === 0xFE) return new TextDecoder("utf-16le").decode(bytes);
   if (bytes[0] === 0xFE && bytes[1] === 0xFF) return new TextDecoder("utf-16be").decode(bytes);
@@ -289,33 +309,54 @@ function rtfText(s) {
   }
   return out;
 }
-async function docxBlocks(zip) {
+/* Hidden text (w:vanish) can be set on the run, its character style, its paragraph's style (each through w:basedOn) or the document defaults. */
+async function docxBlocks(zip, o = {}, R = convReport()) {
   const xml = await zip.file("word/document.xml")?.async("string"); if (!xml) throw new Error("This does not look like a Word .docx file.");
   const body = xmlDoc(xml).getElementsByTagName("w:body")[0], out = [];
   const on = (rp, tag) => { const e = rp && kidsNamed(rp, tag)[0]; return !!e && !["0", "false"].includes(e.getAttribute("w:val")); };
+  const flag = (rp, tag) => { const e = rp && kidsNamed(rp, tag)[0]; return e ? xmlOn(e, "w:val") : undefined; };
+  const styles = new Map(); let defHidden = false, defPara = "";
+  const sx = await zip.file("word/styles.xml")?.async("string");
+  if (sx) {
+    const sd = xmlDoc(sx);
+    for (const st of sd.getElementsByTagName("w:style")) {
+      const id = st.getAttribute("w:styleId"); styles.set(id, { vanish: flag(kidsNamed(st, "w:rPr")[0], "w:vanish"), based: kidsNamed(st, "w:basedOn")[0]?.getAttribute("w:val") });
+      if (st.getAttribute("w:type") === "paragraph" && xmlOn(st, "w:default") && st.hasAttribute("w:default")) defPara = id;
+    }
+    defHidden = !!flag(sd.getElementsByTagName("w:rPrDefault")[0]?.getElementsByTagName("w:rPr")[0], "w:vanish");
+  }
+  const styleVanish = id => { const seen = new Set(); while (id && styles.has(id) && !seen.has(id)) { seen.add(id); const st = styles.get(id); if (st.vanish !== undefined) return st.vanish; id = st.based; } };
+  let hiddenRuns = 0, hiddenRows = 0;
   const runsOf = p => {
-    const runs = [];
+    const runs = [], ps = kidsNamed(p, "w:pPr")[0]?.getElementsByTagName("w:pStyle")[0]?.getAttribute("w:val") || defPara;
     for (const r of p.getElementsByTagName("w:r")) {
       const rp = kidsNamed(r, "w:rPr")[0]; let t = "";
       for (const c of r.children) { if (c.tagName === "w:t") t += c.textContent; else if (c.tagName === "w:tab") t += "    "; else if (c.tagName === "w:br" || c.tagName === "w:cr") t += "\n"; }
-      if (t) runs.push({ text: t, b: on(rp, "w:b"), i: on(rp, "w:i") });
+      if (!t) continue;
+      const hidden = flag(rp, "w:vanish") ?? styleVanish(rp?.getElementsByTagName("w:rStyle")[0]?.getAttribute("w:val")) ?? styleVanish(ps) ?? defHidden;
+      if (hidden) { if (t.trim()) hiddenRuns++; if (!o.hidden) continue; }
+      runs.push({ text: t, b: on(rp, "w:b"), i: on(rp, "w:i") });
     }
     return runs;
   };
+  const rowHidden = tr => { const h = flag(kidsNamed(tr, "w:trPr")[0], "w:hidden"); if (h) hiddenRows++; return h && !o.hidden; };
   const visit = nodes => {
     for (const n of nodes) {
       if (n.tagName === "w:p") {
-        const pp = kidsNamed(n, "w:pPr")[0], style = pp?.getElementsByTagName("w:pStyle")[0]?.getAttribute("w:val") || "", runs = runsOf(n);
+        const pp = kidsNamed(n, "w:pPr")[0], style = pp?.getElementsByTagName("w:pStyle")[0]?.getAttribute("w:val") || "", before = hiddenRuns, runs = runsOf(n);
+        if (!runs.length && hiddenRuns > before) continue;
         const hm = style.match(/(?:heading|titre|berschrift|ttulo)\s*(\d)/i);
         if (hm || /^(title|titel)$/i.test(style)) out.push({ type: "h", level: hm ? +hm[1] : 1, runs });
         else if (pp?.getElementsByTagName("w:numPr")[0] || /list/i.test(style)) out.push({ type: "li", runs });
         else out.push({ type: "p", runs });
       } else if (n.tagName === "w:tbl") {
-        out.push({ type: "table", rows: kidsNamed(n, "w:tr").map(tr => kidsNamed(tr, "w:tc").map(tc => [...tc.getElementsByTagName("w:p")].map(p => runsOf(p).map(r => r.text).join("")).join("\n"))) });
+        out.push({ type: "table", rows: kidsNamed(n, "w:tr").filter(tr => !rowHidden(tr)).map(tr => kidsNamed(tr, "w:tc").map(tc => [...tc.getElementsByTagName("w:p")].map(p => runsOf(p).map(r => r.text).join("")).join("\n"))) });
       } else if (n.tagName === "w:sdt") visit(kidsNamed(n, "w:sdtContent").flatMap(c => [...c.children]));
     }
   };
   visit([...body.children]);
+  if (hiddenRuns) R.hidden.push(plural(hiddenRuns, "piece") + " of hidden text");
+  if (hiddenRows) R.hidden.push(plural(hiddenRows, "hidden table row"));
   return out;
 }
 /* OpenDocument text helpers */
@@ -327,68 +368,132 @@ function odText(n) {
   }
   return s;
 }
-function odTable(t) {
-  const rows = [];
+/* repeated cells and rows count in full, so later columns keep their place; collapsed or filtered rows and columns are hidden */
+function odTable(t, o = {}, R = convReport(), name = "Table") {
+  const rows = [], hidCols = new Set(), vis = e => /^(collapse|filter)$/.test(e.getAttribute("table:visibility") || "");
+  let col = 0, hiddenRows = 0, wide = false, full = false; const usedHidden = new Set();
+  for (const c of t.getElementsByTagName("table:table-column")) { const rep = +c.getAttribute("table:number-columns-repeated") || 1; if (vis(c)) for (let k = col; k < Math.min(col + rep, SHEET_MAX_COLS); k++) hidCols.add(k); col += rep; }
   for (const tr of t.getElementsByTagName("table:table-row")) {
-    const r = [];
+    let r = [];
     for (const c of tr.children) {
       if (!/^table:(covered-)?table-cell$/.test(c.tagName)) continue;
-      const text = [...c.getElementsByTagName("text:p")].map(odText).join("\n"), rep = Math.min(+c.getAttribute("table:number-columns-repeated") || 1, text ? 50 : 1);
-      for (let i = 0; i < rep; i++) r.push(text);
+      const text = [...c.getElementsByTagName("text:p")].map(odText).join("\n"), rep = +c.getAttribute("table:number-columns-repeated") || 1;
+      if (r.length + rep > SHEET_MAX_COLS && text) wide = true;
+      if (text) for (let i = 0; i < rep && r.length < SHEET_MAX_COLS; i++) r.push(text); else r.length = Math.min(r.length + rep, SHEET_MAX_COLS);
     }
     while (r.length && !r[r.length - 1]) r.pop();
-    if (r.length && rows.length < 5000) rows.push(r);
+    if (!r.length) continue;
+    const rrep = +tr.getAttribute("table:number-rows-repeated") || 1;
+    if (vis(tr)) { hiddenRows += rrep; if (!o.hidden) continue; }
+    r = Array.from(r, v => v ?? "");
+    if (hidCols.size) { r.forEach((v, i) => { if (v && hidCols.has(i)) usedHidden.add(i); }); if (!o.hidden) r = r.filter((_, i) => !hidCols.has(i)); }
+    for (let k = 0; k < rrep; k++) { if (R.cells + r.length > TABLE_MAX_CELLS) { full = true; break; } R.cells += r.length; rows.push(r); }
+    if (full) break;
   }
+  if (hiddenRows) R.hidden.push(`${plural(hiddenRows, "hidden row")} in ${name}`);
+  if (usedHidden.size) R.hidden.push(`${plural(usedHidden.size, "hidden column")} in ${name}`);
+  if (wide) R.cut.push(`${name}: columns past ${SHEET_MAX_COLS.toLocaleString("en-US")}`);
+  if (full) R.cut.push(`${name}: the rows after row ${rows.length.toLocaleString("en-US")} (more than ${TABLE_MAX_CELLS.toLocaleString("en-US")} cells in all)`);
   return rows;
 }
-async function odBlocks(zip, kind) {
+async function odBlocks(zip, kind, o = {}, R = convReport()) {
   const xml = await zip.file("content.xml")?.async("string"); if (!xml) throw new Error("This does not look like an OpenDocument file.");
   const d = xmlDoc(xml), out = [];
-  if (kind === "ods") { for (const t of d.getElementsByTagName("table:table")) { const rows = odTable(t); if (rows.length) out.push({ type: "h", level: 2, runs: [{ text: t.getAttribute("table:name") || "Sheet" }] }, { type: "table", rows }); } return out; }
-  if (kind === "odp") { [...d.getElementsByTagName("draw:page")].forEach((pg, i) => { if (i) out.push({ type: "break" }); out.push({ type: "h", level: 2, runs: [{ text: `Slide ${i + 1}` }] }); for (const p of pg.getElementsByTagName("text:p")) { const t = odText(p); if (t.trim()) out.push({ type: "p", runs: [{ text: t }] }); } }); return out; }
+  /* a hidden sheet or slide is marked in its automatic style */
+  const styleProp = (name, kidTag, attr) => { for (const st of d.getElementsByTagName("style:style")) if (st.getAttribute("style:name") === name) return st.getElementsByTagName(kidTag)[0]?.getAttribute(attr); };
+  if (kind === "ods") {
+    let hid = 0;
+    for (const t of d.getElementsByTagName("table:table")) {
+      if (t.parentNode?.tagName !== "office:spreadsheet") continue;
+      const name = t.getAttribute("table:name") || "Sheet";
+      if (styleProp(t.getAttribute("table:style-name"), "style:table-properties", "table:display") === "false") { hid++; if (!o.hidden) continue; }
+      const rows = odTable(t, o, R, name); if (rows.length) out.push({ type: "h", level: 2, runs: [{ text: name }] }, { type: "table", rows });
+    }
+    if (hid) R.hidden.push(plural(hid, "hidden sheet"));
+    return out;
+  }
+  if (kind === "odp") {
+    let hid = 0;
+    const pages = [...d.getElementsByTagName("draw:page")].map((pg, i) => [pg, i]).filter(([pg]) => { const h = styleProp(pg.getAttribute("draw:style-name"), "style:drawing-page-properties", "presentation:visibility") === "hidden"; if (h) hid++; return !h || o.hidden; });
+    if (hid) R.hidden.push(plural(hid, "hidden slide"));
+    pages.forEach(([pg, i], k) => { if (k) out.push({ type: "break" }); out.push({ type: "h", level: 2, runs: [{ text: `Slide ${i + 1}` }] }); for (const p of pg.getElementsByTagName("text:p")) { const t = odText(p); if (t.trim()) out.push({ type: "p", runs: [{ text: t }] }); } }); return out;
+  }
   const visit = nodes => {
     for (const n of nodes) {
       if (n.tagName === "text:h") out.push({ type: "h", level: +n.getAttribute("text:outline-level") || 1, runs: [{ text: odText(n) }] });
       else if (n.tagName === "text:p") out.push({ type: "p", runs: [{ text: odText(n) }] });
       else if (n.tagName === "text:list") for (const li of n.getElementsByTagName("text:list-item")) for (const p of kidsNamed(li, "text:p")) out.push({ type: "li", runs: [{ text: odText(p) }] });
-      else if (n.tagName === "table:table") out.push({ type: "table", rows: odTable(n) });
+      else if (n.tagName === "table:table") out.push({ type: "table", rows: odTable(n, o, R, n.getAttribute("table:name") || "a table") });
       else if (n.tagName === "text:section") visit([...n.children]);
     }
   };
   visit([...(d.getElementsByTagName("office:text")[0]?.children || [])]);
   return out;
 }
-async function xlsxBlocks(zip) {
+/* a number cell keeps the digits stored in the file; only one longer than the 15 significant digits Excel shows is rounded to them */
+function xlNum(v) {
+  if (!/^-?\d+(\.\d+)?([eE][-+]?\d+)?$/.test(v) || v.replace(/^-|[eE].*$|\./g, "").replace(/^0+/, "").length <= 15) return v;
+  const p = (+v).toPrecision(15); return /e/.test(p) ? v : p.includes(".") ? p.replace(/\.?0+$/, "") : p;
+}
+const zipPath = (base, target) => { if (target.startsWith("/")) return target.slice(1); const out = base.split("/").slice(0, -1); for (const s of target.split("/")) s === ".." ? out.pop() : s !== "." && out.push(s); return out.join("/"); };
+async function zipRels(zip, part) {
+  const rels = {}, p = zipPath(part, "_rels/" + part.split("/").pop() + ".rels"), x = await zip.file(p)?.async("string");
+  if (x) for (const r of xmlDoc(x).getElementsByTagName("Relationship")) rels[r.getAttribute("Id")] = zipPath(part, r.getAttribute("Target") || "");
+  return rels;
+}
+async function xlsxBlocks(zip, o = {}, R = convReport()) {
   const read = async p => (await zip.file(p)?.async("string")) || "";
   const wb = await read("xl/workbook.xml"); if (!wb) throw new Error("This does not look like an Excel .xlsx file.");
-  const shared = [...xmlDoc(await read("xl/sharedStrings.xml") || "<sst/>").getElementsByTagName("si")].map(si => [...si.getElementsByTagName("t")].map(t => t.textContent).join(""));
-  const rels = {}; for (const r of xmlDoc(await read("xl/_rels/workbook.xml.rels") || "<r/>").getElementsByTagName("Relationship")) rels[r.getAttribute("Id")] = r.getAttribute("Target");
-  const out = [];
+  const shared = [...xmlDoc(await read("xl/sharedStrings.xml") || "<sst/>").getElementsByTagName("si")].map(si => [...si.getElementsByTagName("t")].filter(t => t.parentNode?.tagName !== "rPh").map(t => t.textContent).join(""));
+  const rels = await zipRels(zip, "xl/workbook.xml"), on = v => v === "1" || v === "true";
+  const out = []; let hidSheets = 0;
   for (const s of xmlDoc(wb).getElementsByTagName("sheet")) {
-    const target = rels[s.getAttribute("r:id")]; if (!target) continue;
-    const xml = await read(target.startsWith("/") ? target.slice(1) : "xl/" + target); if (!xml) continue;
-    const rows = [];
-    for (const row of xmlDoc(xml).getElementsByTagName("row")) {
-      const r = [];
+    const target = rels[s.getAttribute("r:id")], name = s.getAttribute("name") || "Sheet"; if (!target) continue;
+    if (/^(hidden|veryHidden)$/.test(s.getAttribute("state") || "")) { hidSheets++; if (!o.hidden) continue; }
+    const xml = await read(target); if (!xml) continue;
+    const d = xmlDoc(xml), hidCols = new Set(), usedHidden = new Set(), rows = []; let hidRows = 0, wide = false, full = false;
+    for (const c of d.getElementsByTagName("col")) if (on(c.getAttribute("hidden"))) for (let k = +c.getAttribute("min") || 1; k <= Math.min(+c.getAttribute("max") || 0, SHEET_MAX_COLS); k++) hidCols.add(k - 1);
+    for (const row of d.getElementsByTagName("row")) {
+      let r = [];
       for (const c of row.getElementsByTagName("c")) {
         const letters = (c.getAttribute("r") || "").replace(/\d/g, ""); let ci = 0; for (const ch of letters) ci = ci * 26 + ch.charCodeAt(0) - 64;
-        const t = c.getAttribute("t"), v = c.getElementsByTagName("v")[0]?.textContent ?? "";
-        const val = t === "s" ? shared[+v] ?? "" : t === "inlineStr" ? [...c.getElementsByTagName("t")].map(x => x.textContent).join("") : t === "b" ? (v === "1" ? "TRUE" : "FALSE") : /^-?\d+\.\d{7,}$/.test(v) ? String(+(+v).toFixed(6)) : v;
-        if (ci > 0 && ci <= 60) r[ci - 1] = val;
+        if (!letters) ci = r.length + 1;
+        const t = c.getAttribute("t"), vEl = c.getElementsByTagName("v")[0], v = vEl?.textContent ?? "", f = c.getElementsByTagName("f")[0];
+        let val;
+        if (f && !vEl && t !== "inlineStr") { val = "(not calculated)"; R.uncalc++; }
+        else val = t === "s" ? shared[+v] ?? "" : t === "inlineStr" ? [...c.getElementsByTagName("t")].filter(x => x.parentNode?.tagName !== "rPh").map(x => x.textContent).join("") : t === "b" ? (v === "1" ? "TRUE" : "FALSE") : !t || t === "n" ? xlNum(v) : v;
+        if (ci > SHEET_MAX_COLS) { if (val) wide = true; continue; }
+        if (ci > 0) r[ci - 1] = val;
       }
-      if (r.some(v => v) && rows.length < 5000) rows.push(Array.from(r, v => v ?? ""));
+      if (!r.some(v => v)) continue;
+      if (on(row.getAttribute("hidden"))) { hidRows++; if (!o.hidden) continue; }
+      r = Array.from(r, v => v ?? "");
+      if (hidCols.size) { r.forEach((v, i) => { if (v && hidCols.has(i)) usedHidden.add(i); }); if (!o.hidden) r = r.filter((_, i) => !hidCols.has(i)); }
+      if (R.cells + r.length > TABLE_MAX_CELLS) { full = true; break; }
+      R.cells += r.length; rows.push(r);
     }
-    if (rows.length) out.push({ type: "h", level: 2, runs: [{ text: s.getAttribute("name") || "Sheet" }] }, { type: "table", rows });
+    if (hidRows) R.hidden.push(`${plural(hidRows, "hidden row")} in ${name}`);
+    if (usedHidden.size) R.hidden.push(`${plural(usedHidden.size, "hidden column")} in ${name}`);
+    if (wide) R.cut.push(`${name}: columns past ${SHEET_MAX_COLS.toLocaleString("en-US")}`);
+    if (full) R.cut.push(`${name}: the rows after row ${rows.length.toLocaleString("en-US")} (more than ${TABLE_MAX_CELLS.toLocaleString("en-US")} cells in all)`);
+    if (rows.length) out.push({ type: "h", level: 2, runs: [{ text: name }] }, { type: "table", rows });
   }
+  if (hidSheets) R.hidden.push(plural(hidSheets, "hidden sheet"));
   return out;
 }
-async function pptxBlocks(zip) {
-  const names = Object.keys(zip.files).filter(n => /^ppt\/slides\/slide\d+\.xml$/.test(n)).sort((a, b) => +a.match(/\d+/)[0] - +b.match(/\d+/)[0]);
+/* slides in the order presentation.xml lists them; a slide part it does not list is not part of the deck */
+async function pptxBlocks(zip, o = {}, R = convReport()) {
+  let names;
+  const pres = await zip.file("ppt/presentation.xml")?.async("string");
+  if (pres) { const rels = await zipRels(zip, "ppt/presentation.xml"); names = [...xmlDoc(pres).getElementsByTagName("p:sldId")].map(e => rels[e.getAttribute("r:id")]).filter(n => n && zip.file(n)); }
+  else names = Object.keys(zip.files).filter(n => /^ppt\/slides\/slide\d+\.xml$/.test(n)).sort((a, b) => +a.match(/\d+/)[0] - +b.match(/\d+/)[0]);
   if (!names.length) throw new Error("This does not look like a PowerPoint .pptx file.");
-  const out = [];
+  const out = []; let hid = 0, k = 0;
   for (const [i, n] of names.entries()) {
-    if (i) out.push({ type: "break" });
-    const d = xmlDoc(await zip.file(n).async("string")); let titled = false; const body = [];
+    const d = xmlDoc(await zip.file(n).async("string"));
+    if (d.documentElement.hasAttribute("show") && !xmlOn(d.documentElement, "show")) { hid++; if (!o.hidden) continue; }
+    if (k++) out.push({ type: "break" });
+    let titled = false; const body = [];
     for (const sp of d.getElementsByTagName("p:sp")) {
       const isTitle = /title/i.test(sp.getElementsByTagName("p:ph")[0]?.getAttribute("type") || "");
       for (const p of sp.getElementsByTagName("a:p")) {
@@ -400,6 +505,7 @@ async function pptxBlocks(zip) {
     if (!titled) out.push({ type: "h", level: 2, runs: [{ text: `Slide ${i + 1}` }] });
     out.push(...body);
   }
+  if (hid) R.hidden.push(plural(hid, "hidden slide"));
   return out;
 }
 async function epubBlocks(zip) {
@@ -445,7 +551,8 @@ async function anyToPdf(name, bytes, o = {}, budget = { bytes: ZIP_MAX_BYTES, en
   if (ext === "pdf") return bytes;
   if (IMG_EXT.test(ext)) return await imageToPdf(file());
   if (/^(doc|xls|ppt)$/.test(ext)) throw new Error(`${name}: old binary Office files cannot be read here. Save it as .${ext}x first.`);
-  if (ext === "indd") return await inddToPdf(bytes, name);
+  const R = o.report || (o.report = convReport());
+  if (ext === "indd") return await inddToPdf(bytes, name, R);
   if (/^(pages|numbers|key)$/.test(ext)) {
     let zip; try { zip = await JSZip.loadAsync(bytes); } catch { throw new Error(`${name} could not be opened. The file may be damaged.`); } guardZip(zip, name, budget);
     const pv = Object.keys(zip.files).find(n => /(^|\/)QuickLook\/Preview\.pdf$/i.test(n)); if (pv) return await zip.files[pv].async("uint8array");
@@ -461,10 +568,10 @@ async function anyToPdf(name, bytes, o = {}, budget = { bytes: ZIP_MAX_BYTES, en
   else if (ext === "rtf") blocks = txtBlocks(rtfText(new TextDecoder("latin1").decode(bytes))).map(b => ({ ...b, tight: false }));
   else if (TOPDF_EXT.includes(ext)) {
     let zip; try { zip = await JSZip.loadAsync(bytes); } catch { throw new Error(`${name} could not be opened. The file may be damaged.`); } guardZip(zip, name, budget);
-    if (ext === "docx") blocks = await docxBlocks(zip);
+    if (ext === "docx") blocks = await docxBlocks(zip, o, R);
     else if (ext === "hwpx") blocks = await hwpxBlocks(zip, name);
-    else if (ext === "xlsx") { blocks = await xlsxBlocks(zip); land ??= true; }
-    else if (ext === "pptx") { blocks = await pptxBlocks(zip); land ??= true; }
+    else if (ext === "xlsx") { blocks = await xlsxBlocks(zip, o, R); land ??= true; }
+    else if (ext === "pptx") { blocks = await pptxBlocks(zip, o, R); land ??= true; }
     else if (ext === "epub") blocks = await epubBlocks(zip);
     else if (ext === "zip") {
       /* files that cannot be converted are listed in o.skipped (name and reason) so the result can say the PDF is partial */
@@ -479,9 +586,9 @@ async function anyToPdf(name, bytes, o = {}, budget = { bytes: ZIP_MAX_BYTES, en
       o.skipped?.push(...skipped.map(x => ({ ...x, zip: name })));
       return await out.save();
     }
-    else blocks = await odBlocks(zip, ext);
+    else blocks = await odBlocks(zip, ext, o, R);
   }
   else throw new Error(`${name}: .${ext || "?"} files cannot be converted here.`);
   if (!blocks.length) blocks = [{ type: "p", runs: [{ text: "(This file has no text.)" }] }];
-  return await blocksToPdf(blocks, { ...o, land: !!land, kr: /^hwpx?$/.test(ext) || blocks.some(b => HANGUL_RE.test(blockText(b))) });
+  return await blocksToPdf(blocks, { ...o, report: R, land: !!land, kr: /^hwpx?$/.test(ext) || blocks.some(b => HANGUL_RE.test(blockText(b))) });
 }

@@ -111,9 +111,10 @@ const canvasBytes = async (cv, type, q) => new Uint8Array(await (await canvasBlo
 function parseRanges(s, n) {
   s = (s || "").trim().toLowerCase();
   if (!s || s === "all") return [...Array(n).keys()];
-  const out = [];
-  for (const part of s.split(/[,;]+/).map(p => p.trim()).filter(Boolean)) {
-    if (part === "odd" || part === "even") { for (let i = part === "odd" ? 0 : 1; i < n; i += 2) out.push(i); continue; }
+  const out = [], parts = s.split(/[,;]+/).map(p => p.trim()).filter(Boolean);
+  if (!parts.length) throw new Error(`"${s}" names no pages. Write pages like 1-3, 5, 8-, or leave it empty for all pages.`);
+  for (const part of parts) {
+    if (part === "odd" || part === "even") { if (part === "even" && n < 2) throw new Error(`"even" matches no page: this file has only ${n} page.`); for (let i = part === "odd" ? 0 : 1; i < n; i += 2) out.push(i); continue; }
     const m = part.match(/^(\d+|last)?\s*(-)?\s*(\d+|last)?$/);
     if (!m || (m[1] == null && m[3] == null)) throw new Error(`"${part}" is not a page or a range. Write pages like 1-3, 5, 8-.`);
     if (!m[2] && m[3] != null) throw new Error(`"${part}" is unclear. Put a comma between pages (1, 3) or a hyphen in a range (1-3).`);
@@ -365,7 +366,56 @@ async function subsetPdf(doc, indices) {
   const out = await PDFDocument.create();
   for (const p of await copyPagesClean(out, doc, indices)) out.addPage(p);
   if (!await trimToPages(out)) throw new Error("Could not separate the chosen pages from the rest of this PDF.");
+  keepForms(out, [doc]);
   return await out.save();
+}
+/* Copied pages bring their widgets and field dictionaries but not the document's list of fields (/AcroForm), without which
+   readers no longer treat them as a form. List the top field of every copied widget again, with the first source's default
+   appearance and resources, and rename a top field whose name is already taken so two sources' fields stay separate. */
+function keepForms(out, docs) {
+  const ctx = out.context, N = PDFName.of, roots = [], seen = new Set(), names = new Set(); let renamed = 0;
+  for (const p of out.getPages()) {
+    const annots = p.node.lookup(N("Annots")); if (!(annots instanceof PDFArray)) continue;
+    for (const r of annots.asArray()) {
+      let ref = r, d = ctx.lookup(r); if (!(r instanceof PDFRef) || !(d instanceof PDFDict) || d.lookup(N("Subtype")) !== N("Widget")) continue;
+      for (let up = new Set([r]), par; (par = d.get(N("Parent"))) instanceof PDFRef && ctx.lookup(par) instanceof PDFDict && !up.has(par); up.add(par)) { ref = par; d = ctx.lookup(par); }
+      if (!seen.has(ref)) { seen.add(ref); roots.push([ref, d]); }
+    }
+  }
+  if (!roots.length) return { fields: 0, renamed };
+  for (const [, d] of roots) {
+    const t = d.lookup(N("T")), name = t instanceof PDFString || t instanceof PDFHexString ? t.decodeText() : ""; if (!name) continue;
+    let nn = name; for (let i = 2; names.has(nn); i++) nn = `${name}_${i}`;
+    if (nn !== name) { d.set(N("T"), PDFHexString.fromText(nn)); renamed++; }
+    names.add(nn);
+  }
+  const form = ctx.obj({ Fields: roots.map(([r]) => r) }), src = docs.find(d => d.catalog.lookup(N("AcroForm")) instanceof PDFDict);
+  if (src) {
+    const af = src.catalog.lookup(N("AcroForm")), cp = PL.PDFObjectCopier.for(src.context, ctx);
+    for (const k of ["DA", "DR", "Q", "NeedAppearances"]) { const v = af.get(N(k)); if (v) form.set(N(k), cp.copy(v)); }
+  }
+  out.catalog.set(N("AcroForm"), ctx.register(form));
+  return { fields: roots.length, renamed };
+}
+/* pdf-lib's flatten deletes each widget but leaves its reference in the page's /Annots; drop those, and widgets whose field is gone */
+function pruneDeadAnnots(doc) {
+  const ctx = doc.context, N = PDFName.of; let n = 0;
+  for (const p of doc.getPages()) {
+    const a = p.node.lookup(N("Annots")); if (!(a instanceof PDFArray)) continue;
+    const keep = a.asArray().filter(r => {
+      const d = r instanceof PDFRef ? ctx.lookup(r) : r, par = d instanceof PDFDict && d.get(N("Parent"));
+      const ok = d instanceof PDFDict && !(par instanceof PDFRef && !(ctx.lookup(par) instanceof PDFDict)); if (!ok) n++; return ok;
+    });
+    if (keep.length === a.size()) continue;
+    keep.length ? p.node.set(N("Annots"), ctx.obj(keep)) : p.node.delete(N("Annots"));
+  }
+  return n;
+}
+/* fields whose value the standard font cannot write (Korean, Greek, ...) get their appearance from the bundled Noto Sans KR */
+async function flattenForm(doc) {
+  const form = doc.getForm();
+  try { form.flatten(); } catch (e) { if (!/cannot encode/i.test(e?.message || "")) throw e; form.updateFieldAppearances((await krFonts(doc)).r); form.flatten({ updateFieldAppearances: false }); }
+  pruneDeadAnnots(doc);
 }
 /* Which resource each content-stream operator draws, by the /Resources category its name is looked up in. */
 const RES_OPS = { Do: "XObject", Tf: "Font", gs: "ExtGState", sh: "Shading", cs: "ColorSpace", CS: "ColorSpace", scn: "Pattern", SCN: "Pattern", BDC: "Properties", DP: "Properties" };
