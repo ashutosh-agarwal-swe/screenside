@@ -11,9 +11,10 @@ It also has picture, text and developer tools that work the same way: convert, r
 ## How your files are handled
 
 - Files are opened and changed on your device only. There is no server, no account and no tracking.
-- The page carries a security policy that blocks every outgoing connection. Even a faulty tool could not send a file anywhere.
+- The page carries a security policy that blocks every connection the page itself could open (`connect-src 'none'`). Even a faulty tool could not send a file anywhere.
+- A file leaves your device only when you send it: by downloading it, by using Share (your device's share sheet, where the browser offers one), or by attaching it to an email yourself. The support, contact and source links open other sites only when you click them.
 - Nothing is saved in the browser. Close the tab and everything is gone.
-- The whole site is one file, `index.html`, of about 9 MB. Most of that is the text-recognition engine and its English and French data. It loads nothing from anywhere else.
+- The whole site is one file, `index.html`, of about <!--size-->29 MB<!--/size-->. Most of that is the PDF/A converter (Ghostscript), which is unpacked only when PDF/A is used, and the text-recognition engine with its English and French data. It loads nothing from anywhere else.
 
 ### What Screenside cannot protect against
 

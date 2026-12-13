@@ -27,12 +27,13 @@
     ED.assets.set(a.id, a); return a;
   }
   async function open(t, entry) {
-    ED = { t, mode: t.editor, m: MODES[t.editor], entry, js: null, pages: [], zoom: 1, objs: [], sel: null, cur: MODES[t.editor].start, color: COLORS[0], width: 2, fsz: 14, assets: new Map(), undo: [], cropAll: true, sig: null, img: null, seq: 0, act: null, edit: null };
+    const gen = TV.gen, mine = ED = { t, mode: t.editor, m: MODES[t.editor], entry, js: null, pages: [], zoom: 1, objs: [], sel: null, cur: MODES[t.editor].start, color: COLORS[0], width: 2, fsz: 14, assets: new Map(), undo: [], cropAll: true, sig: null, img: null, seq: 0, act: null, edit: null };
     App.show("editor"); $("edBar").replaceChildren(); $("edPages").replaceChildren(h("p", { class: "status" }, "Opening…")); setTip("");
     try {
       ED.js = await openJs(entry.bytes);
       for (let i = 1; i <= ED.js.numPages; i++) { const vp = (await ED.js.getPage(i)).getViewport({ scale: 1 }); ED.pages.push({ w: vp.width, h: vp.height }); }
-    } catch (e) { TV.err = e.message; App.show("tool"); drawBench(); return; }
+    } catch (e) { if (ED !== mine || TV.gen !== gen) return; TV.err = e.message; App.show("tool"); drawBench(); return; }
+    if (ED !== mine || TV.gen !== gen) return;
     ED.zoom = clamp(Math.round(($("edPages").clientWidth - 48) / ED.pages[0].w * 20) / 20, 0.4, 1.5);
     buildBar(); buildPages(); setTip(ED.m.tip);
     if (ED.mode === "sign" && !ED.sig) openSig();

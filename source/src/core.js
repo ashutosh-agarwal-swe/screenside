@@ -116,6 +116,7 @@ function parseRanges(s, n) {
     if (part === "odd" || part === "even") { for (let i = part === "odd" ? 0 : 1; i < n; i += 2) out.push(i); continue; }
     const m = part.match(/^(\d+|last)?\s*(-)?\s*(\d+|last)?$/);
     if (!m || (m[1] == null && m[3] == null)) throw new Error(`"${part}" is not a page or a range. Write pages like 1-3, 5, 8-.`);
+    if (!m[2] && m[3] != null) throw new Error(`"${part}" is unclear. Put a comma between pages (1, 3) or a hyphen in a range (1-3).`);
     const val = v => v === "last" ? n : +v;
     const a = m[1] != null ? val(m[1]) : 1, b = m[2] ? (m[3] != null ? val(m[3]) : n) : a;
     for (const v of [a, b]) if (v < 1 || v > n) throw new Error(`Page ${v} does not exist. This file has ${n} page${n === 1 ? "" : "s"}.`);
@@ -142,7 +143,9 @@ async function makeZip(files) {
 const loadedScripts = new Map();
 function loadScript(src) {
   if (!loadedScripts.has(src)) loadedScripts.set(src, new Promise((res, rej) => {
-    const s = h("script", { src: embeddedLib(src) || src }); s.onload = res; s.onerror = () => rej(new Error("A required component could not be loaded.")); document.head.append(s);
+    const s = h("script", { src: embeddedLib(src) || src }); s.onload = res;
+    /* forget the failure, so the next try loads it again instead of failing for the rest of the visit */
+    s.onerror = () => { loadedScripts.delete(src); s.remove(); rej(new Error("A required component could not be loaded.")); }; document.head.append(s);
   }));
   return loadedScripts.get(src);
 }

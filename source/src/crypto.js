@@ -82,11 +82,20 @@ async function decryptStd(bytes, pw) {
   const eq = (a, b) => a.length === b.length && a.every((x, i) => x === b[i]), none = new Uint8Array(0);
   const N = k => PDFName.of(k), nameOf = v => v instanceof PDFName ? v.decodeText() : undefined;
 
-  /* pdf-lib cannot read encrypted object streams, so collect them and unpack them after decrypting */
-  const packed = [], OSP = PL.PDFObjectStreamParser, forStream = OSP.forStream;
-  OSP.forStream = s => (packed.push(s), { parseIntoContext: async () => {} });
-  let doc; try { doc = repairStreams(await PDFDocument.load(bytes, { ignoreEncryption: true, updateMetadata: false })); } finally { OSP.forStream = forStream; }
-  const ctx = doc.context, encRef = ctx.trailerInfo.Encrypt, E = ctx.lookup(encRef);
+  /* pdf-lib cannot read encrypted object streams, so collect them and unpack them after decrypting.
+     Only this one parser is changed: it hands each object stream over under another type, so pdf-lib keeps it as a plain object
+     instead of unpacking it. Every other PDF read at the same time uses pdf-lib untouched. */
+  const packed = [], held = new Set(), forStream = s => PL.PDFObjectStreamParser.forStream(s);
+  const parser = PL.PDFParser.forBytesWithOptions(bytes, PL.ParseSpeeds.Slow, false, false), parseObject = parser.parseObject;
+  parser.parseObject = function () {
+    const o = parseObject.call(this);
+    if (!(o instanceof PDFRawStream) || o.dict.lookup(N("Type")) !== N("ObjStm")) return o;
+    packed.push(o); const dict = o.dict.clone(); dict.set(N("Type"), N("ScreensideHeldObjStm"));
+    const stand = PDFRawStream.of(dict, o.contents); held.add(stand); return stand;
+  };
+  const ctx = repairStreams({ context: await parser.parseDocument() }).context;
+  for (const [ref, o] of [...ctx.enumerateIndirectObjects()]) if (held.has(o)) ctx.delete(ref);
+  const encRef = ctx.trailerInfo.Encrypt, E = ctx.lookup(encRef);
   if (!(E instanceof PDFDict) || nameOf(E.lookup(N("Filter"))) !== "Standard") throw new Error("Not a standard password handler.");
   const num = (k, d) => E.lookup(N(k))?.asNumber?.() ?? d, str = k => E.lookup(N(k))?.asBytes?.() || none;
   const V = num("V", 0), R = num("R", 0), P = num("P", -4) | 0, O = str("O"), U = str("U"), encMeta = E.lookup(N("EncryptMetadata")) !== PL.PDFBool.False;
