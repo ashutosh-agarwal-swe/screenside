@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Screenside PDF Tools</title>
 <meta name="referrer" content="no-referrer">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-I/mAOsNuvbBRPght9owbGtoVDW/wEAA9gJ18fhRwxrI=' 'wasm-unsafe-eval' blob:; worker-src blob:; child-src blob:; style-src 'unsafe-inline'; img-src blob: data:; connect-src 'none'; font-src 'none'; media-src 'none'; object-src 'none'; frame-src 'none'; manifest-src 'none'; form-action 'none'; base-uri 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-km1naaFgb2xojOK4rKWpswKAc5T3+ZTmwcZn3ZKnIGE=' 'wasm-unsafe-eval' blob:; worker-src blob:; child-src blob:; style-src 'unsafe-inline'; img-src blob: data:; connect-src 'none'; font-src 'none'; media-src 'none'; object-src 'none'; frame-src 'none'; manifest-src 'none'; form-action 'none'; base-uri 'none'">
 <style>
 /* Layout idea: a light table. One fixed header, then a single view at a time: tool shelf, tool bench, page desk or page editor. */
 :root {
@@ -438,7 +438,7 @@ pdfjsLib.GlobalWorkerOptions.workerSrc = embeddedLib("worker");
 const PDFJS_EXTRA = { wasmUrl: "embedded/", useWorkerFetch: false, BinaryDataFactory: class { async fetch({ filename }) { const u = embeddedBytes("wasm/" + filename); if (!u) throw new Error("not bundled: " + filename); return u; } } };
 
 /* Owner settings: the optional support link and the feature-request address (written in two parts to slow down address harvesters). */
-const SITE = {"kofi": "https://ko-fi.com/screenside", "mail": ["founder", "joinscreenside.com"], "source": "https://github.com/ashutosh-agarwal-swe/screenside"};
+const SITE = {"kofi": "https://ko-fi.com/screenside", "mail": ["ashutosh.agarwal", "unb.ca"], "source": "https://github.com/ashutosh-agarwal-swe/screenside"};
 const PL = window.PDFLib;
 const { PDFDocument, degrees, rgb, StandardFonts, PDFName, PDFString, PDFHexString, PDFDict, PDFArray, PDFRawStream, PDFNumber, PDFRef, PDFNull,
   BlendMode, LineCapStyle, pushGraphicsState, popGraphicsState, concatTransformationMatrix } = PL;

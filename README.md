@@ -59,7 +59,7 @@ This rewrites `index.html` and `SHA256SUMS`. The build is deterministic: the sam
 
 ## Request a feature or report a problem
 
-Email founder@joinscreenside.com. Please do not attach private documents.
+Email ashutosh.agarwal@unb.ca. Please do not attach private documents.
 
 ## Support
 
