@@ -383,12 +383,12 @@ textTool({ id: "convert-data", name: "Convert Data", cat: "dev", icon: "table", 
     if (o.mode === "c2j" || o.mode === "c2m") {
       const rows = parseDelimited(s, d); if (!rows.length) return ""; const [head, ...body] = rows;
       if (o.mode === "c2m") {
-        const w = Math.max(...rows.map(r => r.length)), cell = x => (x ?? "").replace(/\|/g, "\\|").replace(/\n/g, " "), md = r => "| " + Array.from({ length: w }, (_, i) => cell(r[i])).join(" | ") + " |";
+        const w = rows.reduce((m, r) => Math.max(m, r.length), 0), cell = x => (x ?? "").replace(/\|/g, "\\|").replace(/\n/g, " "), md = r => "| " + Array.from({ length: w }, (_, i) => cell(r[i])).join(" | ") + " |";
         return [md(head), "| " + Array(w).fill("---").join(" | ") + " |", ...body.map(md)].join("\n");
       }
       const wide = body.find(r => r.length > head.length);
       if (wide && o.extra !== "keep") throw new Error(`The row on line ${wide.line} has ${wide.length} values but there are only ${head.length} headings. Fix the file, or choose to keep the extra values in added columns.`);
-      const cols = Math.max(head.length, ...body.map(r => r.length)), short = body.filter(r => r.length < head.length).length;
+      const cols = body.reduce((m, r) => Math.max(m, r.length), head.length), short = body.filter(r => r.length < head.length).length;
       /* every heading in the file is reserved first, so a made-up name like x_2 never overwrites a real column called x_2 */
       const taken = new Set(head), used = new Set(), renamed = [];
       const keys = Array.from({ length: cols }, (_, i) => {
