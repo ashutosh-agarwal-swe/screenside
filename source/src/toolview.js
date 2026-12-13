@@ -33,12 +33,15 @@ async function tvAdd(list) {
     if (!t.multi) TV.files = [];
     TV.files.push({ file: f, name: f.name, size: f.size, kind }); added++;
   }
-  if (!added) return;
-  const gen = TV.gen, rev = ++TV.rev, files = TV.files, live = () => TV.gen === gen && TV.rev === rev;
+  if (added) tvPrep();
+}
+/* (Re)loads the current file list; a file-list edit while loading restarts it, so the latest call always clears TV.loading. */
+async function tvPrep() {
+  const t = TV.t, gen = TV.gen, rev = ++TV.rev, files = TV.files, live = () => TV.gen === gen && TV.rev === rev;
   TV.out = null; TV.err = ""; TV.dyn = null; TV.x = {}; TV.loading = true; drawBench();
   try {
-    await Promise.all(files.filter(e => e.kind === "pdf" && !e.bytes && !e.err).map(e => prepPdf(e, t)));
-    if (live() && t.prepare && files.every(e => !e.err)) { const dyn = await t.prepare(files, { ...TV.opts }); if (live()) TV.dyn = dyn; }
+    await Promise.all(files.filter(e => e.kind === "pdf" && (e.prep || !e.bytes)).map(e => e.prep ||= prepPdf(e, t)));
+    if (live() && t.prepare && files.every(e => !e.err)) { const opts = { ...TV.opts }, dyn = await t.prepare(files, opts); if (live()) { TV.dyn = dyn; Object.assign(TV.opts, opts); } }
   } catch (e) { if (live()) TV.err = e?.message || String(e); }
   if (!live()) return;
   TV.loading = false;
@@ -50,7 +53,7 @@ function canShare(f) { try { return !!navigator.canShare?.({ files: [new File([f
 async function shareFile(f) { try { await navigator.share({ files: [new File([f.blob], f.name, { type: f.blob.type })], title: f.name }); } catch (e) { if (e?.name !== "AbortError") toast("Sharing is not available here. Download the file instead."); } }
 $("toolFile").addEventListener("change", e => tvAdd([...e.target.files]));
 const progress = msg => { if (TV.statusEl) TV.statusEl.textContent = msg; };
-const inputsChanged = () => { TV.rev++; TV.out = null; };
+const inputsChanged = () => { if (TV.loading) return tvPrep(); TV.rev++; TV.out = null; };
 function normOut(res) {
   const o = Array.isArray(res) ? { files: res } : res;
   o.files = (o.files || []).map(f => { const blob = toBlob(f.data, MIME[extOf(f.name)]); return { ...f, blob, size: blob.size }; });
