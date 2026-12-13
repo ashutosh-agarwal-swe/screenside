@@ -41,7 +41,7 @@ async function tvPrep() {
   TV.out = null; TV.err = ""; TV.dyn = null; TV.x = {}; TV.loading = true; drawBench();
   try {
     await Promise.all(files.filter(e => e.kind === "pdf" && (e.prep || !e.bytes)).map(e => e.prep ||= prepPdf(e, t)));
-    if (live() && t.prepare && files.every(e => !e.err)) { const opts = { ...TV.opts }, dyn = await t.prepare(files, opts); if (live()) { TV.dyn = dyn; Object.assign(TV.opts, opts); } }
+    if (live() && t.prepare && files.every(e => !e.err)) { const opts = { ...TV.opts }; try { const dyn = await t.prepare(files, opts); if (live()) TV.dyn = dyn; } finally { if (live()) Object.assign(TV.opts, opts); } }
   } catch (e) { if (live()) TV.err = e?.message || String(e); }
   if (!live()) return;
   TV.loading = false;
