@@ -49,6 +49,8 @@ async function tvAdd(list) {
 async function tvPrep() {
   const t = TV.t, gen = TV.gen, rev = ++TV.rev, files = TV.files, live = () => TV.gen === gen && TV.rev === rev;
   releaseUrls(); releaseFiles(TV.prepped || [], files); TV.prepped = [...files];
+  /* an option marked reset is a consent given for the files it was shown for, so a changed file list clears it */
+  for (const o of t.options || []) if (o.reset) TV.opts[o.id] = o.default;
   TV.out = null; TV.err = ""; TV.dyn = null; TV.x = {}; TV.loading = true; drawBench();
   try {
     /* two files are read at a time, so a large batch does not hold every file in memory at once */

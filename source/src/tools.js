@@ -224,7 +224,7 @@ tool({ id: "to-pdf", name: "TXT, HTML, CSV, EPUB, ZIP to PDF", cat: "conv", icon
   options: [{ id: "size", label: "Page size", type: "select", default: "a4", choices: [["a4", "A4"], ["letter", "US Letter"]] }, { id: "fs", label: "Text size", type: "select", default: "11", choices: [["9", "Small"], ["11", "Normal"], ["13", "Large"]] },
     { id: "join", label: "Combine everything into one PDF", type: "check", default: false, show: (o, tv) => tv.files.length > 1 },
     { id: "hidden", label: "Include hidden text, rows, columns, sheets and slides", type: "check", default: false, wide: true, hint: "Word, Excel, PowerPoint and OpenDocument files can hold content marked hidden. It is left out unless you tick this." },
-    { id: "partial", label: "Make the PDF anyway, leaving out what is too large", type: "check", default: false, wide: true, show: (o, tv) => !!tv.x.cut }],
+    { id: "partial", label: "Make the PDF anyway, leaving out what is too large", type: "check", default: false, wide: true, reset: true, show: (o, tv) => !!tv.x.cut }],
   async run({ files, opts: o, progress, x }) {
     const out = [], skipped = [], warns = [];
     for (const f of files) {
