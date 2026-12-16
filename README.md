@@ -11,10 +11,10 @@ It also has picture, text and developer tools that work the same way: convert, r
 ## How your files are handled
 
 - Files are opened and changed on your device only. There is no server, no account and no tracking.
-- The page carries a security policy that blocks every connection the page itself could open (`connect-src 'none'`). Even a faulty tool could not send a file anywhere.
+- The page carries a security policy (`connect-src 'none'`) under which the browser refuses every network request its scripts try to make, so the page's own code cannot upload a file.
 - A file leaves your device only when you send it: by downloading it, by using Share (your device's share sheet, where the browser offers one), or by attaching it to an email yourself. The support, contact and source links open other sites only when you click them.
-- Nothing is saved in the browser. Close the tab and everything is gone.
-- The whole site is one file, `index.html`, of about <!--size-->29 MB<!--/size-->. Most of that is the PDF/A converter (Ghostscript), which is unpacked only when PDF/A is used, and the text-recognition engine with its English and French data. It loads nothing from anywhere else.
+- Nothing is saved in the browser's storage. Files, results, passwords and signatures stay in the open page until you press **Clear session** or close the tab.
+- The whole site is one file, `index.html`, of about <!--size-->30 MB<!--/size-->. Most of that is the PDF/A converter (Ghostscript), which is unpacked only when PDF/A is used, and the text-recognition engine with its English and French data. It loads nothing from anywhere else.
 
 ### What Screenside cannot protect against
 
@@ -56,6 +56,15 @@ This rewrites `index.html` and `SHA256SUMS`. The build is deterministic: the sam
 - `source/vendor/` holds the bundled libraries, unmodified.
 - `source/site.json` holds the support link, the contact address and the link to this repository.
 - `source/package.json` only lists the bundled library versions so that GitHub can raise security alerts for them.
+- `build.py` stops if the bundled PDF/A engine (`source/vendor/gs/`) differs from the pinned build.
+
+To run the tests (tested with Node.js 24; nothing to install):
+
+```
+node --test source/test/*.test.mjs
+```
+
+They cover the parsers and helpers that can run outside a browser. They do not load the built page, so after a change also try the tools you touched in a browser.
 
 ## Request a feature or report a problem
 

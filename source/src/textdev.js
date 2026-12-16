@@ -335,24 +335,51 @@ const sortKeys = v => Array.isArray(v) ? v.map(sortKeys) : v && typeof v === "ob
 textTool({ id: "json", name: "JSON Formatter", cat: "dev", icon: "form", keys: "beautify pretty print minify validate lint",
   desc: "Format, check or minify JSON, with the line and column of any mistake.", ext: "json", outName: "formatted",
   options: [{ id: "mode", label: "Do", type: "select", default: "fmt", choices: [["fmt", "Format"], ["min", "Minify"]] }, { id: "ind", label: "Indent", type: "select", default: "2", choices: [["2", "2 spaces"], ["4", "4 spaces"], ["t", "Tabs"]], show: o => o.mode === "fmt" },
-    { id: "sort", label: "Sort keys A to Z", type: "check", default: false }],
-  fn: ({ in: s }, o) => { if (!s.trim()) return ""; let v = parseJson(s); if (o.sort) v = sortKeys(v); return { text: JSON.stringify(v, null, o.mode === "min" ? 0 : o.ind === "t" ? "\t" : +o.ind), note: "Valid JSON" }; } });
+    { id: "sort", label: "Sort keys A to Z", type: "check", default: false },
+    { id: "dups", label: "A key that appears twice in one object", type: "select", default: "stop", choices: [["stop", "Stop and show where"], ["last", "Keep only its last value"]] }],
+  fn: ({ in: s }, o) => {
+    if (!s.trim()) return ""; let v = parseJson(s); const dup = dupKey(s);
+    if (dup && o.dups !== "last") throw new Error(`The key "${dup.key}" appears twice in the same object (line ${dup.line}). Formatting keeps only one of them, so nothing was changed. Rename or remove one, or choose to keep only the last value.`);
+    if (o.sort) v = sortKeys(v); return { text: JSON.stringify(v, null, o.mode === "min" ? 0 : o.ind === "t" ? "\t" : +o.ind), note: dup ? `Valid JSON. Keys that appeared twice, such as "${dup.key}", kept only their last value` : "Valid JSON" };
+  } });
+/* the first key repeated within one object, if any; JSON.parse keeps only the last. s is already known to be valid JSON */
+function dupKey(s) {
+  const st = []; let line = 1;
+  for (let i = 0; i < s.length; i++) {
+    const c = s[i], top = st[st.length - 1];
+    if (c === "\n") line++;
+    else if (c === '"') {
+      let j = i + 1; while (s[j] !== '"') j += s[j] === "\\" ? 2 : 1;
+      if (top?.obj && top.key) { const k = JSON.parse(s.slice(i, j + 1)); if (top.keys.has(k)) return { key: k, line }; top.keys.add(k); top.key = false; }
+      i = j;
+    }
+    else if (c === "{") st.push({ obj: true, keys: new Set(), key: true });
+    else if (c === "[") st.push({ obj: false });
+    else if (c === "}" || c === "]") st.pop();
+    else if (c === "," && top?.obj) top.key = true;
+  }
+  return null;
+}
 
 /* each row carries .line, the line of the file it starts on */
 function parseDelimited(s, d) {
-  const rows = []; let row = [], f = "", q = false, line = 1, start = 1;
-  const end = () => { row.push(f); row.line = start; rows.push(row); row = []; f = ""; };
+  const rows = []; let row = [], f = "", q = false, quoted = false, line = 1, start = 1;
+  /* a line with nothing on it is skipped; "," or "" on a line is a row of empty values */
+  const end = () => { row.push(f); row.line = start; if (row.length > 1 || f || quoted) rows.push(row); row = []; f = ""; quoted = false; };
   for (let i = 0; i < s.length; i++) {
     const c = s[i];
     if (q) { if (c === '"') { if (s[i + 1] === '"') { f += '"'; i++; } else q = false; } else { if (c === "\n") line++; f += c; } }
-    else if (c === '"' && !f) q = true; else if (c === d) { row.push(f); f = ""; } else if (c === "\n" || c === "\r") { if (c === "\r" && s[i + 1] === "\n") i++; end(); start = ++line; } else f += c;
+    else if (c === '"' && !f) q = quoted = true; else if (c === d) { row.push(f); f = ""; } else if (c === "\n" || c === "\r") { if (c === "\r" && s[i + 1] === "\n") i++; end(); start = ++line; } else f += c;
   }
   if (q) throw new Error(`The row starting on line ${start} opens a quote that is never closed, so everything after it would become one value. Fix that row and try again.`);
-  if (f || row.length) end();
-  return rows.filter(r => r.some(x => x !== ""));
+  if (f || row.length || quoted) end();
+  return rows;
 }
 const csvField = (v, d, safe) => { let s = v == null ? "" : typeof v === "object" && !(v instanceof RawNum) ? JSON.stringify(v) : String(v); if (safe && typeof v === "string" && /^[=+\-@\t\r]/.test(s) && isNaN(s)) s = "'" + s; return /["\r\n]/.test(s) || s.includes(d) || /^\s|\s$/.test(s) ? `"${s.replaceAll('"', '""')}"` : s; };
-const yamlStr = s => s === "" || /^[\s\-?:,[\]{}#&*!|>'"%@`]|[:#]\s|\s$|^(true|false|yes|no|on|off|null|~|[-+]?(\d|\.\d)[\d._eE+-]*|0x[\da-f]+)$/i.test(s) || /[\n\t]/.test(s) ? JSON.stringify(s) : s;
+/* only plain words are left unquoted; anything else (digits first, dates, : # and other punctuation, line breaks) is double-quoted,
+   with the characters YAML would read as line breaks or forbids written as escapes */
+const yamlStr = s => /^[A-Za-z_][\w .\/-]*$/.test(s) && !/\s$/.test(s) && !/^(true|false|yes|no|on|off|y|n|null)$/i.test(s) ? s
+  : JSON.stringify(s).replace(/[\u007f-\u009f\u2028\u2029\ufeff]/g, c => "\\u" + c.charCodeAt(0).toString(16).padStart(4, "0"));
 function toYaml(v, ind = "") {
   if (v === null) return "null"; if (v instanceof RawNum) return v.s; if (typeof v !== "object") return typeof v === "string" ? yamlStr(v) : String(v);
   if (Array.isArray(v)) return v.length ? v.map(x => `${ind}- ${x && typeof x === "object" && !(x instanceof RawNum) && Object.keys(x).length ? toYaml(x, ind + "  ").trimStart() : toYaml(x, ind + "  ")}`).join("\n") : "[]";
@@ -360,13 +387,24 @@ function toYaml(v, ind = "") {
   return ks.map(k => { const x = v[k], key = yamlStr(k); return x && typeof x === "object" && !(x instanceof RawNum) && Object.keys(x).length ? `${ind}${key}:\n${toYaml(x, ind + "  ")}` : `${ind}${key}: ${toYaml(x, ind + "  ")}`; }).join("\n");
 }
 const xmlEsc = s => String(s).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
-const xmlName = k => { const n = String(k).replace(/[^\p{L}\p{N}_.-]/gu, "_"); return /^[\p{L}_]/u.test(n) ? n : "_" + n; };
+/* reversible, as in .NET's XmlConvert.EncodeName: a character a name cannot hold becomes _xHHHH_, and so does an "_" that would
+   otherwise read as the start of one, so "a b" (a_x0020_b) and "a_b" stay two different names */
+const xmlName = k => {
+  k = String(k); if (!k) return "_x0000_";
+  let out = "", i = 0;
+  for (const ch of k) {
+    const ok = (i ? /[\p{L}\p{N}_.-]/u : /[\p{L}_]/u).test(ch) && !(ch === "_" && /^_x[\da-fA-F]{4}_/.test(k.slice(i)));
+    out += ok ? ch : Array.from({ length: ch.length }, (_, j) => "_x" + ch.charCodeAt(j).toString(16).toUpperCase().padStart(4, "0") + "_").join("");
+    i += ch.length;
+  }
+  return out;
+};
 function toXml(v, name, ind = "") {
-  if (Array.isArray(v)) return v.map(x => toXml(x, name, ind)).join("\n");
+  if (Array.isArray(v)) return v.length ? v.map(x => toXml(x, name, ind)).join("\n") : `${ind}<${name} type="array"/>`;
   if (v && typeof v === "object" && !(v instanceof RawNum)) { const ks = Object.keys(v); return ks.length ? `${ind}<${name}>\n${ks.map(k => toXml(v[k], xmlName(k), ind + "  ")).join("\n")}\n${ind}</${name}>` : `${ind}<${name}/>`; }
   return v == null ? `${ind}<${name}/>` : `${ind}<${name}>${xmlEsc(v)}</${name}>`;
 }
-const toRows = v => { const arr = Array.isArray(v) ? v : [v]; if (arr.every(r => Array.isArray(r))) return { rows: arr }; const rec = r => r && typeof r === "object" && !(r instanceof RawNum), keys = [...new Set(arr.flatMap(r => rec(r) ? Object.keys(r) : ["value"]))]; return { rows: [keys, ...arr.map(r => keys.map(k => rec(r) ? r[k] : k === "value" ? r : null))] }; };
+const toRows = v => { const arr = Array.isArray(v) ? v : [v]; if (arr.every(r => Array.isArray(r))) return { rows: arr, head: false }; const rec = r => r && typeof r === "object" && !(r instanceof RawNum), keys = [...new Set(arr.flatMap(r => rec(r) ? Object.keys(r) : ["value"]))]; return { rows: [keys, ...arr.map(r => keys.map(k => rec(r) ? (Object.hasOwn(r, k) ? r[k] : null) : k === "value" ? r : null))], head: true }; };
 /* a number becomes a JSON number only if it survives the trip exactly; 1e400, 1e-400 and long IDs stay text */
 const guessVal = s => s === "" ? s : /^-?(0|[1-9]\d*)(\.\d+)?([eE][-+]?\d+)?$/.test(s) && !lossyNum(+s, s) ? +s : s === "true" ? true : s === "false" ? false : s === "null" ? null : s;
 const DELIMS = { ",": ",", ";": ";", "\t": "\t", "|": "|" };
@@ -400,10 +438,11 @@ textTool({ id: "convert-data", name: "Convert Data", cat: "dev", icon: "table", 
       const note = [plural(body.length, "row"), renamed.length && `renamed ${renamed.join(", ")}`, short && `${plural(short, "row")} had fewer values than headings; the missing ones are empty`].filter(Boolean).join(". ");
       return { text: JSON.stringify(body.map(r => Object.fromEntries(keys.map((k, i) => [k, o.guess ? guessVal(r[i] ?? "") : r[i] ?? ""]))), null, 2), note };
     }
-    const v = parseJson(s, src => new RawNum(src));
+    const v = parseJson(s, src => new RawNum(src)), dup = dupKey(s);
+    if (dup) throw new Error(`The key "${dup.key}" appears twice in the same object (line ${dup.line}), and converting would keep only one. Rename or remove one first.`);
     if (o.mode === "j2y") return toYaml(v);
-    if (o.mode === "j2x") return '<?xml version="1.0" encoding="UTF-8"?>\n' + (Array.isArray(v) ? `<root>\n${toXml(v, "item", "  ")}\n</root>` : toXml(v, "root"));
-    const { rows } = toRows(v); return { text: rows.map(r => r.map(x => csvField(x, d, o.safe)).join(d)).join("\n"), note: plural(rows.length - 1, "row") };
+    if (o.mode === "j2x") return '<?xml version="1.0" encoding="UTF-8"?>\n' + (Array.isArray(v) ? (v.length ? `<root>\n${toXml(v, "item", "  ")}\n</root>` : `<root type="array"/>`) : toXml(v, "root"));
+    const { rows, head } = toRows(v); return { text: rows.map(r => r.map(x => csvField(x, d, o.safe)).join(d)).join("\n"), note: plural(rows.length - (head ? 1 : 0), "row") };
   } });
 
 const b64 = { enc: bytes => { let s = ""; for (let i = 0; i < bytes.length; i += 0x8000) s += String.fromCharCode(...bytes.subarray(i, i + 0x8000)); return btoa(s); },
@@ -521,13 +560,20 @@ textTool({ id: "jwt", name: "JWT Decoder", cat: "dev", icon: "eye", keys: "json 
 const relTime = ms => { const d = (ms - Date.now()) / 1000, a = Math.abs(d), rtf = new Intl.RelativeTimeFormat(undefined, { numeric: "auto" }); for (const [u, s] of [["year", 31536000], ["month", 2592000], ["day", 86400], ["hour", 3600], ["minute", 60]]) if (a >= s) return rtf.format(Math.round(d / s), u); return rtf.format(Math.round(d), "second"); };
 textTool({ id: "timestamp", name: "Timestamp Converter", cat: "dev", icon: "hash", keys: "unix epoch time date iso 8601 milliseconds",
   desc: "Turn Unix timestamps into dates and dates into timestamps, in your time zone and UTC.", placeholder: "A timestamp or a date on each line, for example 1700000000 or 2026-12-06 09:00",
-  fn: ({ in: s }) => {
+  options: [{ id: "unit", label: "Timestamps are in", type: "select", default: "auto", choices: [["auto", "Work it out (from 100,000,000,000 up is milliseconds)"], ["s", "Seconds"], ["ms", "Milliseconds"]] }],
+  fn: ({ in: s }, o) => {
     const L = lines(s).map(l => l.trim()).filter(Boolean), rows = [];
     const show = (d, label) => [label, `${d.toISOString()} · ${d.toLocaleString()} · ${relTime(+d)} · Unix ${Math.floor(+d / 1000)} (${+d} ms)`];
     if (!L.length) rows.push(show(new Date(), "Now"));
     for (const l of L) {
-      let d; if (/^-?\d+(\.\d+)?$/.test(l)) { const n = +l; d = new Date(Math.abs(n) >= 1e11 ? n : n * 1000); } else d = new Date(/^\d{4}-\d\d-\d\d \d/.test(l) ? l.replace(" ", "T") : l);
-      rows.push(isNaN(d) ? [l, "Not a date or timestamp this can read"] : show(d, l));
+      let d, label = l;
+      if (/^-?\d+(\.\d+)?$/.test(l)) { const n = +l, ms = o.unit === "ms" || (o.unit !== "s" && Math.abs(n) >= 1e11); d = new Date(ms ? n : n * 1000); if (o.unit !== "s" && o.unit !== "ms") label = `${l} (read as ${ms ? "milliseconds" : "seconds"})`; }
+      else {
+        const m = /^(\d{4})-(\d\d)-(\d\d)(?:[T ](\d\d):(\d\d)(?::(\d\d))?)?/.exec(l);
+        if (m) { const [, y, mo, da, hh, mm, ss] = m.map(x => +(x ?? 0)); if (!(mo >= 1 && mo <= 12 && da >= 1 && da <= new Date(Date.UTC(y, mo, 0)).getUTCDate() && hh <= 23 && mm <= 59 && ss <= 59)) { rows.push([l, "Not a real date or time"]); continue; } }
+        d = new Date(/^\d{4}-\d\d-\d\d \d/.test(l) ? l.replace(" ", "T") : l);
+      }
+      rows.push(isNaN(d) ? [l, "Not a date or timestamp this can read"] : show(d, label));
     }
     return { el: kv(rows), text: rows.map(r => r.join(": ")).join("\n") };
   } });
@@ -568,11 +614,15 @@ function parseCron(expr) {
   return f.map((p, i) => {
     const [name, lo, hi] = CRON_F[i], set = new Set(), num = t => { const k = i === 3 ? MONTHS.indexOf(t.toLowerCase()) + 1 : i === 4 ? WDAYS.indexOf(t.toLowerCase()) : -1; const v = k > 0 || (i === 4 && k === 0) ? k : /^\d+$/.test(t) ? +t : NaN; if (!(v >= lo && v <= hi)) throw new Error(`"${t}" is not a valid ${name}.`); return v; };
     for (const part of p.split(",")) {
-      const [rng, st] = part.split("/"), step = st == null ? 1 : +st; if (!(step >= 1)) throw new Error(`"${part}" has a step that is not a whole number.`);
-      let [a, b] = rng === "*" ? [lo, hi] : rng.includes("-") ? rng.split("-").map(num) : [num(rng), st != null ? hi : num(rng)];
+      const bits = part.split("/"), [rng, st] = bits, ends = rng.split("-");
+      if (bits.length > 2 || ends.length > 2 || (st != null && !/^\d+$/.test(st))) throw new Error(`"${part}" is not a valid ${name}: write a value, a range like 1-5, or a step like */15 with a whole number.`);
+      const step = st == null ? 1 : +st; if (step < 1) throw new Error(`"${part}" has a step of 0. Use 1 or more.`);
+      const [a, b] = rng === "*" ? [lo, hi] : ends.length === 2 ? ends.map(num) : [num(rng), st != null ? hi : num(rng)];
+      if (a > b) throw new Error(`"${part}" runs backwards. Put the smaller ${name} first.`);
       for (let v = a; v <= b; v += step) set.add(i === 4 && v === 7 ? 0 : v);
     }
-    return { set, any: p === "*", raw: p };
+    /* star: the field starts with *, which is what makes cron require both day fields instead of either */
+    return { set, any: p === "*", star: p.startsWith("*"), raw: p };
   });
 }
 textTool({ id: "cron", name: "Cron Explainer", cat: "dev", icon: "hash", keys: "crontab schedule next run",
@@ -580,11 +630,11 @@ textTool({ id: "cron", name: "Cron Explainer", cat: "dev", icon: "hash", keys: "
   fn: ({ in: s }) => {
     if (!s.trim()) return {}; const [mi, hr, dom, mon, dow] = parseCron(s);
     const list = (x, names) => [...x.set].sort((a, b) => a - b).map(v => names ? names[v] : v).join(", "), pad = n => String(n).padStart(2, "0");
-    const time = mi.set.size === 1 && hr.set.size === 1 ? `at ${pad([...hr.set][0])}:${pad([...mi.set][0])}` : `${mi.any ? "every minute" : mi.raw.startsWith("*/") ? `every ${mi.raw.slice(2)} minutes` : `at minute ${list(mi)}`}${hr.any ? "" : `, during hour ${list(hr)}`}`;
-    const days = [!dom.any && `on day ${list(dom)} of the month`, !dow.any && `on ${list(dow, ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"])}`].filter(Boolean).join(dom.any || dow.any ? "" : " or ");
-    const desc = cap([time, days, !mon.any && `in ${list(mon, [, ..."January February March April May June July August September October November December".split(" ")])}`].filter(Boolean).join(", ")) + ".";
+    const time = mi.set.size === 1 && hr.set.size === 1 ? `at ${pad([...hr.set][0])}:${pad([...mi.set][0])}` : `${mi.any ? "every minute" : /^\*\/\d+$/.test(mi.raw) && 60 % +mi.raw.slice(2) === 0 ? `every ${mi.raw.slice(2)} minutes` : `at minute ${list(mi)}`}${hr.any ? "" : `, during hour ${list(hr)}`}`;
+    const days = [!dom.any && `on day ${list(dom)} of the month`, !dow.any && `on ${list(dow, ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"])}`].filter(Boolean).join(dom.star || dow.star ? " and " : " or ");
+    const desc = (t => t.charAt(0).toUpperCase() + t.slice(1))([time, days, !mon.any && `in ${list(mon, [, ..."January February March April May June July August September October November December".split(" ")])}`].filter(Boolean).join(", ")) + ".";
     const next = [], d = new Date(); d.setSeconds(0, 0); d.setMinutes(d.getMinutes() + 1);
-    const dayOk = x => { const a = dom.set.has(x.getDate()), b = dow.set.has(x.getDay()); return mon.set.has(x.getMonth() + 1) && (dom.any || dow.any ? a && b : a || b); };
+    const dayOk = x => { const a = dom.set.has(x.getDate()), b = dow.set.has(x.getDay()); return mon.set.has(x.getMonth() + 1) && (dom.star || dow.star ? a && b : a || b); };
     for (let day = 0; day < 366 * 5 && next.length < 8; day++) {
       const base = new Date(d.getFullYear(), d.getMonth(), d.getDate() + day); if (!dayOk(base)) continue;
       for (const hh of [...hr.set].sort((a, b) => a - b)) for (const mm of [...mi.set].sort((a, b) => a - b)) { const t = new Date(base); t.setHours(hh, mm, 0, 0); if (t >= d && next.length < 8) next.push(t); }
@@ -592,19 +642,27 @@ textTool({ id: "cron", name: "Cron Explainer", cat: "dev", icon: "hash", keys: "
     return { text: desc, el: h("div", { class: "chk" }, h("h4", {}, "Next runs, in your time zone"), next.length ? h("ul", {}, next.map(t => h("li", {}, t.toLocaleString(undefined, { weekday: "short", year: "numeric", month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" })))) : h("p", {}, "Never in the next five years.")) };
   } });
 
+/* browsers report a parse failure as a <parsererror> element in their own namespace (HTML in Chromium and WebKit, Mozilla's in
+   Firefox); a document that merely has an element of that name is still valid */
+const xmlParseError = doc => [...doc.getElementsByTagName("parsererror")].find(e => ["http://www.w3.org/1999/xhtml", "http://www.mozilla.org/newlayout/xml/parsererror.xml"].includes(e.namespaceURI));
 function fmtXml(node, ind, min) {
   const out = [], nl = min ? "" : "\n", step = min ? "" : "  ";
-  const walk = (n, pre) => {
+  const exact = (n, pre, attrs) => { const x = new XMLSerializer().serializeToString(n), e = x.indexOf(">"); return out.push(pre + x.slice(0, e).replace(/ xmlns(:[\w.-]+)?="[^"]*"/g, m => attrs.includes(m) ? m : "") + x.slice(e)); };
+  const walk = (n, pre, keep = false) => {
     if (n.nodeType === 3) { if (n.nodeValue.trim()) out.push(pre + xmlEsc(n.nodeValue).replace(/&quot;/g, '"')); return; }
     if (n.nodeType === 4) return out.push(pre + `<![CDATA[${n.nodeValue}]]>`);
     if (n.nodeType === 8) return min ? null : out.push(pre + `<!--${n.nodeValue}-->`);
     if (n.nodeType === 7) return out.push(pre + `<?${n.target} ${n.data}?>`);
     if (n.nodeType !== 1) return;
-    const attrs = [...n.attributes].map(a => ` ${a.name}="${xmlEsc(a.value)}"`).join(""), kids = [...n.childNodes].filter(k => !(k.nodeType === 3 && !k.nodeValue.trim()));
+    const sp = n.getAttribute("xml:space"); keep = sp === "preserve" ? true : sp === "default" ? false : keep;
+    const attrs = [...n.attributes].map(a => ` ${a.name}="${xmlEsc(a.value)}"`).join("");
+    /* xml:space="preserve", set here or on a parent, means every space inside counts */
+    if (keep) return exact(n, pre, attrs);
+    const kids = [...n.childNodes].filter(k => !(k.nodeType === 3 && !k.nodeValue.trim()));
     if (!kids.length) return out.push(`${pre}<${n.nodeName}${attrs}/>`);
     /* text next to tags is part of the document, so mixed content is copied exactly as written */
-    if (kids.some(k => (k.nodeType === 3 || k.nodeType === 4) && k.nodeValue.trim())) { const x = new XMLSerializer().serializeToString(n), e = x.indexOf(">"); return out.push(pre + x.slice(0, e).replace(/ xmlns(:[\w.-]+)?="[^"]*"/g, m => attrs.includes(m) ? m : "") + x.slice(e)); }
-    out.push(`${pre}<${n.nodeName}${attrs}>`); for (const k of kids) walk(k, pre + step); out.push(`${pre}</${n.nodeName}>`);
+    if (kids.some(k => (k.nodeType === 3 || k.nodeType === 4) && k.nodeValue.trim())) return exact(n, pre, attrs);
+    out.push(`${pre}<${n.nodeName}${attrs}>`); for (const k of kids) walk(k, pre + step, keep); out.push(`${pre}</${n.nodeName}>`);
   };
   for (const k of node.childNodes) walk(k, ind);
   return out.join(nl);
@@ -613,7 +671,7 @@ textTool({ id: "xml", name: "XML Formatter", cat: "dev", icon: "form", keys: "pr
   desc: "Indent or minify XML and check that it is well formed.", ext: "xml", outName: "formatted",
   options: [{ id: "mode", label: "Do", type: "select", default: "fmt", choices: [["fmt", "Format"], ["min", "Minify"]] }],
   fn: ({ in: s }, o) => {
-    if (!s.trim()) return ""; const doc = new DOMParser().parseFromString(s, "application/xml"), err = doc.querySelector("parsererror");
+    if (!s.trim()) return ""; const doc = new DOMParser().parseFromString(s, "application/xml"), err = xmlParseError(doc);
     if (err) throw new Error("Not well-formed XML: " + (err.textContent.split("\n").find(l => /line|error/i.test(l)) || err.textContent).trim().slice(0, 200));
     const decl = /^\s*<\?xml[^>]*\?>/.exec(s)?.[0].trim(); return { text: (decl ? decl + (o.mode === "min" ? "" : "\n") : "") + fmtXml(doc, "", o.mode === "min"), note: "Well-formed XML" };
   } });

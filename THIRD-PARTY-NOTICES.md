@@ -39,6 +39,15 @@ self.imgDecoders = { UTIF, readPsd };
 
 libheif is kept as its own unchanged files (`source/vendor/img/libheif.js` and `libheif.wasm`) so it can be swapped for another build of the same version, as the LGPL allows.
 
+### Ghostscript
+
+The PDF/A converter is the prebuilt Ghostscript 10.06.0 from `@okathira/ghostpdl-wasm` 1.1.0, the newest release of that package when this was written. It is not rebuilt here, so Ghostscript fixes released after 10.06.0 are not in it until that package publishes a newer build. `source/build.py` checks both files against these SHA-256 digests and stops if either differs:
+
+- `gs.js`: `5e7e3b3dfc7afc5e60de8dd6dab66145c75afb74f7d671f711f390b3bb69c6d0`
+- `gs.wasm`: `e8aaf3af75da65fe0af8d49b30fa717e4ff13eedbbdc0cdd5700f54fb8f667e6`
+
+It runs in its own worker on files you choose, is stopped after 20 minutes or when you press Stop, and Screenside does not check that its output conforms to PDF/A. Check files that must conform with a validator such as veraPDF.
+
 ### The Korean font
 
 `source/vendor/kr/NotoSansKR-Regular.ttf` and `NotoSansKR-Bold.ttf` are made from the Noto Sans KR variable font with fontTools: pinned to weight 400 and 700 (`fontTools.varLib.instancer`), then cut down with `pyftsubset` to Hangul syllables and jamo, Latin, Greek, Cyrillic, kana, punctuation, currency, maths, arrows, box drawing, units such as ㎡ and other common symbols, plus about 4,900 common Hanja in the regular weight only. Both are saved with their glyphs padded to 4 bytes (`font["glyf"].padding = 4`), because fontkit misreads glyphs that are not. The result is still licensed under the SIL Open Font License; nothing else is changed.
