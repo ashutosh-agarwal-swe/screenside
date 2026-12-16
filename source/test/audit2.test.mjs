@@ -140,4 +140,10 @@ test("13 copied pages keep the calculation order of their own fields, and only w
   const src = await PL.PDFDocument.load(await two.save()), out = await PL.PDFDocument.create(); out.addPage((await out.copyPages(src, [1]))[0]);
   const kids = out.context.lookup(out.getPage(0).node.Annots().get(0)).lookup(PL.PDFName.of("Parent")).lookup(PL.PDFName.of("Kids")); kids.remove(0);
   formHelpers.keepForms(out, [src]); assert.deepEqual(await coNames(out), ["total"], "a field copied with only its second widget keeps its place in the order");
+  const helper = await PL.PDFDocument.create(), hp = helper.addPage([300, 300]), hf = helper.getForm(), hc = helper.context, N = PL.PDFName.of;
+  hf.createTextField("box.shown").addToPage(hp, { x: 10, y: 10 });
+  const boxRef = hf.getTextField("box.shown").acroField.dict.get(N("Parent")), sum = hc.register(hc.obj({ T: PL.PDFHexString.fromText("sum"), FT: N("Tx"), Parent: boxRef }));
+  hc.lookup(boxRef).lookup(N("Kids")).push(sum); hf.acroForm.dict.set(N("CO"), hc.obj([sum]));
+  const hsrc = await PL.PDFDocument.load(await helper.save({ updateFieldAppearances: false })), hout = await PL.PDFDocument.create(); hout.addPage((await hout.copyPages(hsrc, [0]))[0]);
+  formHelpers.keepForms(hout, [hsrc]); assert.deepEqual(await coNames(hout), ["sum"], "a calculated field with no widget stays in the order");
 });

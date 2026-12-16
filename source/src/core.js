@@ -404,7 +404,8 @@ function keepForms(out, docs) {
     const kids = d.lookup(N("Kids")); if (kids instanceof PDFArray) for (const k of kids.asArray()) if (k instanceof PDFRef && ctx.lookup(k) instanceof PDFDict) walk(k, ctx.lookup(k), full);
   };
   for (const [r, d] of roots) walk(r, d, "");
-  /* where each widget of a field sits; a copy may carry only some of them, so any one shared place is a match */
+  /* where each widget of a field sits; a copy may carry only some of them, so any one shared place is a match,
+     and a field with no widget (a hidden helper value) is matched by its name alone */
   const spots = (d, cx) => { const k = d.lookup(N("Kids")), ws = k instanceof PDFArray && k.size() ? k.asArray().map(r => cx.lookup(r)) : [d];
     return ws.map(w => w instanceof PDFDict && w.lookup(N("Rect"))).filter(r => r instanceof PDFArray).map(r => r.asArray().map(n => cx.lookup(n)?.asNumber?.() ?? NaN).join(",")); };
   const co = [];
@@ -413,7 +414,9 @@ function keepForms(out, docs) {
     for (const r of order.asArray()) {
       const fd = doc.context.lookup(r), parts = []; for (let d = fd, up = new Set(); d instanceof PDFDict && !up.has(d); up.add(d), d = d.lookup(N("Parent"))) parts.unshift(label(d));
       const hit = byName.get(parts.filter(Boolean).join("."));
-      if (hit && !co.includes(hit) && spots(ctx.lookup(hit), ctx).some(s => spots(fd, doc.context).includes(s))) co.push(hit);
+      if (!hit || co.includes(hit)) continue;
+      const mine = spots(ctx.lookup(hit), ctx), theirs = spots(fd, doc.context);
+      if (mine.length || theirs.length ? mine.some(s => theirs.includes(s)) : true) co.push(hit);
     }
   }
   if (co.length) form.set(N("CO"), ctx.obj(co));
