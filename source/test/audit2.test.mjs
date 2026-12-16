@@ -119,3 +119,33 @@ test("13 merged pages keep working form fields, and clashing names are split", a
   assert.deepEqual(form.getFields().map(f => f.getName()).sort(), ["name", "name_2", "ok", "ok_2"]);
   assert.equal(form.getTextField("name").getText(), "Ann"); assert.equal(form.getTextField("name_2").getText(), "Ben");
 });
+
+test("13 copied pages keep the calculation order of their own fields, and only when no field was renamed", async () => {
+  const calcPdf = async (y = 10, order = ["total"]) => {
+    const doc = await PL.PDFDocument.create(), p = doc.addPage([300, 300]), form = doc.getForm();
+    for (const [i, n] of ["a", "b", "total"].entries()) form.createTextField(n).addToPage(p, { x: 10, y: y + 40 * i });
+    form.acroForm.dict.set(PL.PDFName.of("CO"), doc.context.obj(order.map(n => form.getTextField(n).ref)));
+    return PL.PDFDocument.load(await doc.save());
+  };
+  const coNames = async out => { const again = await PL.PDFDocument.load(await out.save()), co = again.catalog.lookup(PL.PDFName.of("AcroForm")).lookup(PL.PDFName.of("CO"));
+    return co ? co.asArray().map(r => again.context.lookup(r).lookup(PL.PDFName.of("T")).decodeText()) : null; };
+  const copy = async (docs, from) => { const out = await PL.PDFDocument.create(); for (const d of from) out.addPage((await out.copyPages(d, [0]))[0]); formHelpers.keepForms(out, docs); return coNames(out); };
+  const a = await calcPdf(), b = await calcPdf();
+  assert.deepEqual(await copy([a], [a]), ["total"]);
+  assert.equal(await copy([a, b], [a, b]), null, "renamed fields: no calculation order");
+  const other = await calcPdf(150, ["a", "total"]);
+  assert.deepEqual(await copy([other, b], [b]), ["total"], "a field of a page left out is not matched to a same-named field elsewhere");
+  const two = await PL.PDFDocument.create(), p1 = two.addPage([300, 300]), p2 = two.addPage([300, 300]), f2 = two.getForm(), t = f2.createTextField("total");
+  t.addToPage(p1, { x: 10, y: 10 }); t.addToPage(p2, { x: 10, y: 200 }); f2.acroForm.dict.set(PL.PDFName.of("CO"), two.context.obj([t.ref]));
+  const src = await PL.PDFDocument.load(await two.save()), out = await PL.PDFDocument.create(); out.addPage((await out.copyPages(src, [1]))[0]);
+  const kids = out.context.lookup(out.getPage(0).node.Annots().get(0)).lookup(PL.PDFName.of("Parent")).lookup(PL.PDFName.of("Kids")); kids.remove(0);
+  formHelpers.keepForms(out, [src]); assert.deepEqual(await coNames(out), ["total"], "a field copied with only its second widget keeps its place in the order");
+  const helper = await PL.PDFDocument.create(), hp = helper.addPage([300, 300]), hf = helper.getForm(), hc = helper.context, N = PL.PDFName.of;
+  hf.createTextField("box.shown").addToPage(hp, { x: 10, y: 10 });
+  const boxRef = hf.getTextField("box.shown").acroField.dict.get(N("Parent")), sum = hc.register(hc.obj({ T: PL.PDFHexString.fromText("sum"), FT: N("Tx"), Parent: boxRef }));
+  hc.lookup(boxRef).lookup(N("Kids")).push(sum); hf.acroForm.dict.set(N("CO"), hc.obj([sum]));
+  const hsrc = await PL.PDFDocument.load(await helper.save({ updateFieldAppearances: false })), hout = await PL.PDFDocument.create(); hout.addPage((await hout.copyPages(hsrc, [0]))[0]);
+  formHelpers.keepForms(hout, [hsrc]); assert.deepEqual(await coNames(hout), ["sum"], "a calculated field with no widget stays in the order");
+  const hout2 = await PL.PDFDocument.create(); hout2.addPage((await hout2.copyPages(hsrc, [0]))[0]);
+  formHelpers.keepForms(hout2, [hsrc, hsrc]); assert.equal(await coNames(hout2), null, "a field that matches more than one source form is left out");
+});
