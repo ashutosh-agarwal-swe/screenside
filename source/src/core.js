@@ -394,6 +394,24 @@ function keepForms(out, docs) {
     const af = src.catalog.lookup(N("AcroForm")), cp = PL.PDFObjectCopier.for(src.context, ctx);
     for (const k of ["DA", "DR", "Q", "NeedAppearances"]) { const v = af.get(N(k)); if (v) form.set(N(k), cp.copy(v)); }
   }
+  /* The calculation order (/CO) lists the fields whose value is worked out from others. Copies are new objects, so each
+     entry is found again by its full name. Fields under a renamed top field are left out: their scripts name the old fields. */
+  const label = d => { const t = d.lookup(N("T")); return t instanceof PDFString || t instanceof PDFHexString ? t.decodeText() : ""; };
+  const byName = new Map(), walked = new Set(), walk = (r, d, pre) => {
+    if (walked.has(r)) return; walked.add(r);
+    const full = [pre, label(d)].filter(Boolean).join("."); if (label(d)) byName.set(full, byName.has(full) ? null : r);
+    const kids = d.lookup(N("Kids")); if (kids instanceof PDFArray) for (const k of kids.asArray()) if (k instanceof PDFRef && ctx.lookup(k) instanceof PDFDict) walk(k, ctx.lookup(k), full);
+  };
+  for (const [r, d] of roots) walk(r, d, "");
+  const co = [];
+  for (const doc of docs) {
+    const order = doc.catalog.lookup(N("AcroForm"))?.lookup?.(N("CO")); if (!(order instanceof PDFArray)) continue;
+    for (const r of order.asArray()) {
+      const parts = []; for (let d = doc.context.lookup(r), up = new Set(); d instanceof PDFDict && !up.has(d); up.add(d), d = d.lookup(N("Parent"))) parts.unshift(label(d));
+      const hit = byName.get(parts.filter(Boolean).join(".")); if (hit && !co.includes(hit)) co.push(hit);
+    }
+  }
+  if (co.length) form.set(N("CO"), ctx.obj(co));
   out.catalog.set(N("AcroForm"), ctx.register(form));
   return { fields: roots.length, renamed };
 }

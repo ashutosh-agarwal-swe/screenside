@@ -119,3 +119,19 @@ test("13 merged pages keep working form fields, and clashing names are split", a
   assert.deepEqual(form.getFields().map(f => f.getName()).sort(), ["name", "name_2", "ok", "ok_2"]);
   assert.equal(form.getTextField("name").getText(), "Ann"); assert.equal(form.getTextField("name_2").getText(), "Ben");
 });
+
+test("13 copied pages keep the calculation order of the fields they carry", async () => {
+  const calcPdf = async () => {
+    const doc = await PL.PDFDocument.create(), p = doc.addPage([300, 300]), form = doc.getForm();
+    for (const [i, n] of ["a", "b", "total"].entries()) form.createTextField(n).addToPage(p, { x: 10, y: 10 + 40 * i });
+    form.acroForm.dict.set(PL.PDFName.of("CO"), doc.context.obj([form.getTextField("total").ref]));
+    return PL.PDFDocument.load(await doc.save());
+  };
+  const coNames = async out => { const again = await PL.PDFDocument.load(await out.save()), af = again.catalog.lookup(PL.PDFName.of("AcroForm"));
+    return af.lookup(PL.PDFName.of("CO")).asArray().map(r => again.context.lookup(r).lookup(PL.PDFName.of("T")).decodeText()); };
+  const a = await calcPdf(), one = await PL.PDFDocument.create(); one.addPage((await one.copyPages(a, [0]))[0]);
+  formHelpers.keepForms(one, [a]); assert.deepEqual(await coNames(one), ["total"]);
+  const b = await calcPdf(), two = await PL.PDFDocument.create();
+  for (const d of [a, b]) two.addPage((await two.copyPages(d, [0]))[0]);
+  formHelpers.keepForms(two, [a, b]); assert.deepEqual(await coNames(two), ["total"]);
+});
