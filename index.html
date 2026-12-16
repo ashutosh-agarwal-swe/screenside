@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Screenside PDF Tools</title>
 <meta name="referrer" content="no-referrer">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-uE3VA2TailVrp20FXK1xWXSJspH1aRjMV5YiaEcj6pI=' 'wasm-unsafe-eval' blob:; worker-src blob:; child-src blob:; style-src 'unsafe-inline'; img-src blob: data:; connect-src 'none'; font-src 'none'; media-src 'none'; object-src 'none'; frame-src 'none'; manifest-src 'none'; form-action 'none'; base-uri 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-JJ8tsj/Hkftbnakkqzf+yUMExTycW5Qy1FsbK9UBfWE=' 'wasm-unsafe-eval' blob:; worker-src blob:; child-src blob:; style-src 'unsafe-inline'; img-src blob: data:; connect-src 'none'; font-src 'none'; media-src 'none'; object-src 'none'; frame-src 'none'; manifest-src 'none'; form-action 'none'; base-uri 'none'">
 <style>
 /* Layout idea: a light table. One fixed header, then a single view at a time: tool shelf, tool bench, page desk or page editor. */
 :root {
@@ -1072,6 +1072,8 @@ async function tvAdd(list) {
 async function tvPrep() {
   const t = TV.t, gen = TV.gen, rev = ++TV.rev, files = TV.files, live = () => TV.gen === gen && TV.rev === rev;
   releaseUrls(); releaseFiles(TV.prepped || [], files); TV.prepped = [...files];
+  /* an option marked reset is a consent given for the files it was shown for, so a changed file list clears it */
+  for (const o of t.options || []) if (o.reset) TV.opts[o.id] = o.default;
   TV.out = null; TV.err = ""; TV.dyn = null; TV.x = {}; TV.loading = true; drawBench();
   try {
     /* two files are read at a time, so a large batch does not hold every file in memory at once */
@@ -2521,7 +2523,7 @@ tool({ id: "to-pdf", name: "TXT, HTML, CSV, EPUB, ZIP to PDF", cat: "conv", icon
   options: [{ id: "size", label: "Page size", type: "select", default: "a4", choices: [["a4", "A4"], ["letter", "US Letter"]] }, { id: "fs", label: "Text size", type: "select", default: "11", choices: [["9", "Small"], ["11", "Normal"], ["13", "Large"]] },
     { id: "join", label: "Combine everything into one PDF", type: "check", default: false, show: (o, tv) => tv.files.length > 1 },
     { id: "hidden", label: "Include hidden text, rows, columns, sheets and slides", type: "check", default: false, wide: true, hint: "Word, Excel, PowerPoint and OpenDocument files can hold content marked hidden. It is left out unless you tick this." },
-    { id: "partial", label: "Make the PDF anyway, leaving out what is too large", type: "check", default: false, wide: true, show: (o, tv) => !!tv.x.cut }],
+    { id: "partial", label: "Make the PDF anyway, leaving out what is too large", type: "check", default: false, wide: true, reset: true, show: (o, tv) => !!tv.x.cut }],
   async run({ files, opts: o, progress, x }) {
     const out = [], skipped = [], warns = [];
     for (const f of files) {
@@ -2548,12 +2550,19 @@ alias("to-pdf", { id: "ppt-to-pdf", base: "to-pdf", name: "PPT to PDF", icon: "s
 tool({ id: "converter", name: "PDF Converter", cat: "conv", icon: "swap", desc: "Drop anything: PDFs convert to the format you pick, everything else converts to PDF.", accept: ["*"], multi: true, verb: "Convert",
   options: [{ id: "to", label: "Convert PDFs to", type: "select", default: "word", choices: [["word", "Word (.docx)"], ["excel", "Excel (.xlsx)"], ["ppt", "PowerPoint (.pptx)"], ["jpg", "JPG pictures"], ["png", "PNG pictures"], ["text", "Plain text"]], show: (o, tv) => tv.files.some(f => f.kind === "pdf") }],
   async run({ files, opts: o, progress }) {
-    const out = [];
+    const out = [], warns = [];
     for (const f of files) {
       if (f.kind === "pdf") { const r = await TOOL["pdf-to-" + o.to].run({ files: [f], opts: { dpi: "150", pages: "" }, progress }); out.push(...(Array.isArray(r) ? r : r.files)); }
-      else { progress(`Converting ${f.name}…`); out.push(one(f, "", await anyToPdf(f.name, await bytesOf(f)))); }
+      else {
+        progress(`Converting ${f.name}…`); const R = convReport(), skipped = [], data = await anyToPdf(f.name, await bytesOf(f), { skipped, report: R });
+        if (R.cut.length) throw new Error(`${f.name} is too large to convert completely: ${R.cut.join("; ")} would be left out. Use TXT, HTML, CSV, EPUB, ZIP to PDF to make a PDF without it.`);
+        const left = [skipped.length && `${plural(skipped.length, "file")} inside could not be converted: ${skipped.map(x => `${x.name} (${x.why})`).join("; ")}`, R.hidden.length && `left out ${R.hidden.join(", ")}`,
+          R.uncalc && `${plural(R.uncalc, "formula")} had no saved result and ${R.uncalc === 1 ? "shows" : "show"} "(not calculated)"`, ...R.info].filter(Boolean);
+        if (left.length) warns.push(`${f.name}: ${left.join("; ")}.`);
+        out.push(one(f, "", data));
+      }
     }
-    return out;
+    return warns.length ? { files: out, warn: true, note: `Converted. ${warns.join(" ")}` } : out;
   } });
 
 /* Edit: stamped content */
@@ -2624,10 +2633,10 @@ tool({ id: "form-filler", name: "PDF Form Filler", cat: "edit", icon: "form", de
       const fd = form.getField(d.fname);
       try {
         if (fd instanceof PL.PDFTextField) {
-          const t = cleanText(v || "");
-          if (t && !canEncode(helv, t)) {
+          const t = cleanText(v || ""), ink = t.replace(/[\r\n]/g, "");
+          if (ink && !canEncode(helv, ink)) {
             uni ||= (await krFonts(doc)).r;
-            const bad = [...new Set([...t].filter(ch => !canEncode(uni, ch)))];
+            const bad = [...new Set([...ink].filter(ch => !canEncode(uni, ch)))];
             if (bad.length) throw Object.assign(new Error(`"${d.label}" has characters this tool has no font for (${bad.slice(0, 8).join(" ")}). Nothing was saved.`), { mine: true });
             fd.setText(t); fd.updateAppearances(uni);
           } else fd.setText(t || undefined);
