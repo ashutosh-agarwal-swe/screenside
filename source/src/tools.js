@@ -327,10 +327,10 @@ tool({ id: "form-filler", name: "PDF Form Filler", cat: "edit", icon: "form", de
       const fd = form.getField(d.fname);
       try {
         if (fd instanceof PL.PDFTextField) {
-          const t = cleanText(v || "");
-          if (t && !canEncode(helv, t)) {
+          const t = cleanText(v || ""), ink = t.replace(/[\r\n]/g, "");
+          if (ink && !canEncode(helv, ink)) {
             uni ||= (await krFonts(doc)).r;
-            const bad = [...new Set([...t].filter(ch => !canEncode(uni, ch)))];
+            const bad = [...new Set([...ink].filter(ch => !canEncode(uni, ch)))];
             if (bad.length) throw Object.assign(new Error(`"${d.label}" has characters this tool has no font for (${bad.slice(0, 8).join(" ")}). Nothing was saved.`), { mine: true });
             fd.setText(t); fd.updateAppearances(uni);
           } else fd.setText(t || undefined);
