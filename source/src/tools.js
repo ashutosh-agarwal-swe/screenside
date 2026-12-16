@@ -251,12 +251,19 @@ alias("to-pdf", { id: "ppt-to-pdf", base: "to-pdf", name: "PPT to PDF", icon: "s
 tool({ id: "converter", name: "PDF Converter", cat: "conv", icon: "swap", desc: "Drop anything: PDFs convert to the format you pick, everything else converts to PDF.", accept: ["*"], multi: true, verb: "Convert",
   options: [{ id: "to", label: "Convert PDFs to", type: "select", default: "word", choices: [["word", "Word (.docx)"], ["excel", "Excel (.xlsx)"], ["ppt", "PowerPoint (.pptx)"], ["jpg", "JPG pictures"], ["png", "PNG pictures"], ["text", "Plain text"]], show: (o, tv) => tv.files.some(f => f.kind === "pdf") }],
   async run({ files, opts: o, progress }) {
-    const out = [];
+    const out = [], warns = [];
     for (const f of files) {
       if (f.kind === "pdf") { const r = await TOOL["pdf-to-" + o.to].run({ files: [f], opts: { dpi: "150", pages: "" }, progress }); out.push(...(Array.isArray(r) ? r : r.files)); }
-      else { progress(`Converting ${f.name}…`); out.push(one(f, "", await anyToPdf(f.name, await bytesOf(f)))); }
+      else {
+        progress(`Converting ${f.name}…`); const R = convReport(), skipped = [], data = await anyToPdf(f.name, await bytesOf(f), { skipped, report: R });
+        if (R.cut.length) throw new Error(`${f.name} is too large to convert completely: ${R.cut.join("; ")} would be left out. Use TXT, HTML, CSV, EPUB, ZIP to PDF to make a PDF without it.`);
+        const left = [skipped.length && `${plural(skipped.length, "file")} inside could not be converted: ${skipped.map(x => `${x.name} (${x.why})`).join("; ")}`, R.hidden.length && `left out ${R.hidden.join(", ")}`,
+          R.uncalc && `${plural(R.uncalc, "formula")} had no saved result and ${R.uncalc === 1 ? "shows" : "show"} "(not calculated)"`, ...R.info].filter(Boolean);
+        if (left.length) warns.push(`${f.name}: ${left.join("; ")}.`);
+        out.push(one(f, "", data));
+      }
     }
-    return out;
+    return warns.length ? { files: out, warn: true, note: `Converted. ${warns.join(" ")}` } : out;
   } });
 
 /* Edit: stamped content */
