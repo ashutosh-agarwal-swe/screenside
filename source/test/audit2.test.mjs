@@ -120,18 +120,19 @@ test("13 merged pages keep working form fields, and clashing names are split", a
   assert.equal(form.getTextField("name").getText(), "Ann"); assert.equal(form.getTextField("name_2").getText(), "Ben");
 });
 
-test("13 copied pages keep the calculation order of the fields they carry", async () => {
-  const calcPdf = async () => {
+test("13 copied pages keep the calculation order of their own fields, and only when no field was renamed", async () => {
+  const calcPdf = async (y = 10, order = ["total"]) => {
     const doc = await PL.PDFDocument.create(), p = doc.addPage([300, 300]), form = doc.getForm();
-    for (const [i, n] of ["a", "b", "total"].entries()) form.createTextField(n).addToPage(p, { x: 10, y: 10 + 40 * i });
-    form.acroForm.dict.set(PL.PDFName.of("CO"), doc.context.obj([form.getTextField("total").ref]));
+    for (const [i, n] of ["a", "b", "total"].entries()) form.createTextField(n).addToPage(p, { x: 10, y: y + 40 * i });
+    form.acroForm.dict.set(PL.PDFName.of("CO"), doc.context.obj(order.map(n => form.getTextField(n).ref)));
     return PL.PDFDocument.load(await doc.save());
   };
-  const coNames = async out => { const again = await PL.PDFDocument.load(await out.save()), af = again.catalog.lookup(PL.PDFName.of("AcroForm"));
-    return af.lookup(PL.PDFName.of("CO")).asArray().map(r => again.context.lookup(r).lookup(PL.PDFName.of("T")).decodeText()); };
-  const a = await calcPdf(), one = await PL.PDFDocument.create(); one.addPage((await one.copyPages(a, [0]))[0]);
-  formHelpers.keepForms(one, [a]); assert.deepEqual(await coNames(one), ["total"]);
-  const b = await calcPdf(), two = await PL.PDFDocument.create();
-  for (const d of [a, b]) two.addPage((await two.copyPages(d, [0]))[0]);
-  formHelpers.keepForms(two, [a, b]); assert.deepEqual(await coNames(two), ["total"]);
+  const coNames = async out => { const again = await PL.PDFDocument.load(await out.save()), co = again.catalog.lookup(PL.PDFName.of("AcroForm")).lookup(PL.PDFName.of("CO"));
+    return co ? co.asArray().map(r => again.context.lookup(r).lookup(PL.PDFName.of("T")).decodeText()) : null; };
+  const copy = async (docs, from) => { const out = await PL.PDFDocument.create(); for (const d of from) out.addPage((await out.copyPages(d, [0]))[0]); formHelpers.keepForms(out, docs); return coNames(out); };
+  const a = await calcPdf(), b = await calcPdf();
+  assert.deepEqual(await copy([a], [a]), ["total"]);
+  assert.equal(await copy([a, b], [a, b]), null, "renamed fields: no calculation order");
+  const other = await calcPdf(150, ["a", "total"]);
+  assert.deepEqual(await copy([other, b], [b]), ["total"], "a field of a page left out is not matched to a same-named field elsewhere");
 });
