@@ -398,25 +398,29 @@ function keepForms(out, docs) {
      entry is found again by its full name and must sit at the same place on the page as the source field. Nothing is listed
      once a field was renamed: calculation scripts name their inputs, and could then read another file's field. */
   const label = d => { const t = d.lookup(N("T")); return t instanceof PDFString || t instanceof PDFHexString ? t.decodeText() : ""; };
-  const byName = new Map(), walked = new Set(), walk = (r, d, pre) => {
-    if (walked.has(r)) return; walked.add(r);
-    const full = [pre, label(d)].filter(Boolean).join("."); if (label(d)) byName.set(full, byName.has(full) ? null : r);
-    const kids = d.lookup(N("Kids")); if (kids instanceof PDFArray) for (const k of kids.asArray()) if (k instanceof PDFRef && ctx.lookup(k) instanceof PDFDict) walk(k, ctx.lookup(k), full);
-  };
-  for (const [r, d] of roots) walk(r, d, "");
+  const walk = (cx, refs, pre, seen, add) => { for (const r of refs) {
+    const d = cx.lookup(r); if (!(r instanceof PDFRef) || !(d instanceof PDFDict) || seen.has(r)) continue; seen.add(r);
+    const full = [pre, label(d)].filter(Boolean).join("."); if (label(d)) add(full, r);
+    const kids = d.lookup(N("Kids")); if (kids instanceof PDFArray) walk(cx, kids.asArray(), full, seen, add);
+  } };
+  const byName = new Map(), owners = new Map();
+  walk(ctx, roots.map(([r]) => r), "", new Set(), (full, r) => byName.set(full, byName.has(full) ? null : r));
   /* where each widget of a field sits; a copy may carry only some of them, so any one shared place is a match,
      and a field with no widget (a hidden helper value) is matched by its name alone */
   const spots = (d, cx) => { const k = d.lookup(N("Kids")), ws = k instanceof PDFArray && k.size() ? k.asArray().map(r => cx.lookup(r)) : [d];
     return ws.map(w => w instanceof PDFDict && w.lookup(N("Rect"))).filter(r => r instanceof PDFArray).map(r => r.asArray().map(n => cx.lookup(n)?.asNumber?.() ?? NaN).join(",")); };
+  const same = (hit, r, cx) => { const mine = spots(ctx.lookup(hit), ctx), theirs = spots(cx.lookup(r), cx); return mine.length || theirs.length ? mine.some(x => theirs.includes(x)) : true; };
+  /* a copy that matches fields of more than one source can't be traced back to one of them, so it is left out of the order */
+  for (const doc of docs) { const mine = new Set(), fs = doc.catalog.lookup(N("AcroForm"))?.lookup?.(N("Fields"));
+    if (fs instanceof PDFArray) walk(doc.context, fs.asArray(), "", new Set(), (full, r) => { const hit = byName.get(full); if (hit && same(hit, r, doc.context)) mine.add(full); });
+    for (const full of mine) owners.set(full, (owners.get(full) || 0) + 1); }
   const co = [];
   if (!renamed) for (const doc of docs) {
     const order = doc.catalog.lookup(N("AcroForm"))?.lookup?.(N("CO")); if (!(order instanceof PDFArray)) continue;
     for (const r of order.asArray()) {
       const fd = doc.context.lookup(r), parts = []; for (let d = fd, up = new Set(); d instanceof PDFDict && !up.has(d); up.add(d), d = d.lookup(N("Parent"))) parts.unshift(label(d));
-      const hit = byName.get(parts.filter(Boolean).join("."));
-      if (!hit || co.includes(hit)) continue;
-      const mine = spots(ctx.lookup(hit), ctx), theirs = spots(fd, doc.context);
-      if (mine.length || theirs.length ? mine.some(s => theirs.includes(s)) : true) co.push(hit);
+      const full = parts.filter(Boolean).join("."), hit = byName.get(full);
+      if (hit && owners.get(full) === 1 && !co.includes(hit) && same(hit, r, doc.context)) co.push(hit);
     }
   }
   if (co.length) form.set(N("CO"), ctx.obj(co));

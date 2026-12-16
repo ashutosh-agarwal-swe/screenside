@@ -146,4 +146,6 @@ test("13 copied pages keep the calculation order of their own fields, and only w
   hc.lookup(boxRef).lookup(N("Kids")).push(sum); hf.acroForm.dict.set(N("CO"), hc.obj([sum]));
   const hsrc = await PL.PDFDocument.load(await helper.save({ updateFieldAppearances: false })), hout = await PL.PDFDocument.create(); hout.addPage((await hout.copyPages(hsrc, [0]))[0]);
   formHelpers.keepForms(hout, [hsrc]); assert.deepEqual(await coNames(hout), ["sum"], "a calculated field with no widget stays in the order");
+  const hout2 = await PL.PDFDocument.create(); hout2.addPage((await hout2.copyPages(hsrc, [0]))[0]);
+  formHelpers.keepForms(hout2, [hsrc, hsrc]); assert.equal(await coNames(hout2), null, "a field that matches more than one source form is left out");
 });
