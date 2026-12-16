@@ -135,4 +135,9 @@ test("13 copied pages keep the calculation order of their own fields, and only w
   assert.equal(await copy([a, b], [a, b]), null, "renamed fields: no calculation order");
   const other = await calcPdf(150, ["a", "total"]);
   assert.deepEqual(await copy([other, b], [b]), ["total"], "a field of a page left out is not matched to a same-named field elsewhere");
+  const two = await PL.PDFDocument.create(), p1 = two.addPage([300, 300]), p2 = two.addPage([300, 300]), f2 = two.getForm(), t = f2.createTextField("total");
+  t.addToPage(p1, { x: 10, y: 10 }); t.addToPage(p2, { x: 10, y: 200 }); f2.acroForm.dict.set(PL.PDFName.of("CO"), two.context.obj([t.ref]));
+  const src = await PL.PDFDocument.load(await two.save()), out = await PL.PDFDocument.create(); out.addPage((await out.copyPages(src, [1]))[0]);
+  const kids = out.context.lookup(out.getPage(0).node.Annots().get(0)).lookup(PL.PDFName.of("Parent")).lookup(PL.PDFName.of("Kids")); kids.remove(0);
+  formHelpers.keepForms(out, [src]); assert.deepEqual(await coNames(out), ["total"], "a field copied with only its second widget keeps its place in the order");
 });

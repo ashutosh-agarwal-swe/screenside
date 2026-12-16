@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Screenside PDF Tools</title>
 <meta name="referrer" content="no-referrer">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-uJ0ZnClF+4VrjuQ1MCTb0UW0B9DGKaMQkvGUKoEU0eg=' 'wasm-unsafe-eval' blob:; worker-src blob:; child-src blob:; style-src 'unsafe-inline'; img-src blob: data:; connect-src 'none'; font-src 'none'; media-src 'none'; object-src 'none'; frame-src 'none'; manifest-src 'none'; form-action 'none'; base-uri 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-PJ0mOJVvh22Kblv2T/LYPXWHaGm3UPs2OnxYsOWJ0tE=' 'wasm-unsafe-eval' blob:; worker-src blob:; child-src blob:; style-src 'unsafe-inline'; img-src blob: data:; connect-src 'none'; font-src 'none'; media-src 'none'; object-src 'none'; frame-src 'none'; manifest-src 'none'; form-action 'none'; base-uri 'none'">
 <style>
 /* Layout idea: a light table. One fixed header, then a single view at a time: tool shelf, tool bench, page desk or page editor. */
 :root {
@@ -837,15 +837,16 @@ function keepForms(out, docs) {
     const kids = d.lookup(N("Kids")); if (kids instanceof PDFArray) for (const k of kids.asArray()) if (k instanceof PDFRef && ctx.lookup(k) instanceof PDFDict) walk(k, ctx.lookup(k), full);
   };
   for (const [r, d] of roots) walk(r, d, "");
-  const spot = (d, cx) => { const k = d.lookup(N("Kids")), w = k instanceof PDFArray && k.size() ? cx.lookup(k.get(0)) : d, r = w instanceof PDFDict && w.lookup(N("Rect"));
-    return r instanceof PDFArray ? r.asArray().map(n => cx.lookup(n)?.asNumber?.() ?? NaN).join(",") : ""; };
+  /* where each widget of a field sits; a copy may carry only some of them, so any one shared place is a match */
+  const spots = (d, cx) => { const k = d.lookup(N("Kids")), ws = k instanceof PDFArray && k.size() ? k.asArray().map(r => cx.lookup(r)) : [d];
+    return ws.map(w => w instanceof PDFDict && w.lookup(N("Rect"))).filter(r => r instanceof PDFArray).map(r => r.asArray().map(n => cx.lookup(n)?.asNumber?.() ?? NaN).join(",")); };
   const co = [];
   if (!renamed) for (const doc of docs) {
     const order = doc.catalog.lookup(N("AcroForm"))?.lookup?.(N("CO")); if (!(order instanceof PDFArray)) continue;
     for (const r of order.asArray()) {
       const fd = doc.context.lookup(r), parts = []; for (let d = fd, up = new Set(); d instanceof PDFDict && !up.has(d); up.add(d), d = d.lookup(N("Parent"))) parts.unshift(label(d));
       const hit = byName.get(parts.filter(Boolean).join("."));
-      if (hit && !co.includes(hit) && spot(ctx.lookup(hit), ctx) === spot(fd, doc.context)) co.push(hit);
+      if (hit && !co.includes(hit) && spots(ctx.lookup(hit), ctx).some(s => spots(fd, doc.context).includes(s))) co.push(hit);
     }
   }
   if (co.length) form.set(N("CO"), ctx.obj(co));
