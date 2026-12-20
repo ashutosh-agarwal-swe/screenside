@@ -7,7 +7,7 @@
 <meta name="description" content="100 free PDF, image, text and developer tools that run entirely in your browser. Nothing is uploaded, no account is needed, and there is no tracking.">
 <link rel="canonical" href="https://screenside.ca/">
 <meta name="referrer" content="no-referrer">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-tt/JmLiJQrijBNeitWMDG7tVLabrF/pebxym6g7EkRw=' 'wasm-unsafe-eval' blob:; worker-src blob:; child-src blob:; style-src 'unsafe-inline'; img-src blob: data:; connect-src 'none'; font-src 'none'; media-src 'none'; object-src 'none'; frame-src 'none'; manifest-src 'none'; form-action 'none'; base-uri 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-JVHYijTgK0d0JcwEDjteImudGILBk7LmiAPBne03OCM=' 'wasm-unsafe-eval' blob:; worker-src blob:; child-src blob:; style-src 'unsafe-inline'; img-src blob: data:; connect-src 'none'; font-src 'none'; media-src 'none'; object-src 'none'; frame-src 'none'; manifest-src 'none'; form-action 'none'; base-uri 'none'">
 <style>
 /* Layout idea: a light table. One fixed header, then a single view at a time: tool shelf, tool bench, page desk or page editor. */
 :root {
@@ -444,7 +444,7 @@ pdfjsLib.GlobalWorkerOptions.workerSrc = embeddedLib("worker");
 const PDFJS_EXTRA = { wasmUrl: "embedded/", useWorkerFetch: false, BinaryDataFactory: class { async fetch({ filename }) { const u = embeddedBytes("wasm/" + filename); if (!u) throw new Error("not bundled: " + filename); return u; } } };
 
 /* Owner settings: the optional support link and the feature-request address (written in two parts to slow down address harvesters). */
-const SITE = {"kofi": "https://ko-fi.com/screenside", "mail": ["ashutosh.agarwal", "unb.ca"], "source": "https://github.com/ashutosh-agarwal-swe/screenside", "campus": "https://joinscreenside.com", "draftboard": "", "draftboard_source": ""};
+const SITE = {"kofi": "https://ko-fi.com/screenside", "mail": ["founder", "joinscreenside.com"], "source": "https://github.com/ashutosh-agarwal-swe/screenside", "campus": "https://joinscreenside.com", "draftboard": "", "draftboard_source": ""};
 const PL = window.PDFLib;
 const { PDFDocument, degrees, rgb, StandardFonts, PDFName, PDFString, PDFHexString, PDFDict, PDFArray, PDFRawStream, PDFNumber, PDFRef, PDFNull,
   BlendMode, LineCapStyle, pushGraphicsState, popGraphicsState, concatTransformationMatrix } = PL;

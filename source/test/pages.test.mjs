@@ -81,6 +81,15 @@ test("indd-to-pdf landing page keeps its own preview note instead of inheriting 
   assert.ok(!html.includes("Rebuilds text, headings"));
 });
 
+test("public contact address uses owner domain with no university email", () => {
+  for (const rel of [["source", "site.json"], ["README.md"], ["index.html"], ["about", "index.html"]]) {
+    const text = readRoot(...rel);
+    assert.ok(!text.includes("unb.ca"), `found university email in ${rel.join("/")}`);
+  }
+  assert.ok(readRoot("README.md").includes("founder@joinscreenside.com"));
+  assert.ok(readRoot("about", "index.html").includes("Screenside Signals"));
+});
+
 test("SHA256SUMS matches index.html", () => {
   const sums = readRoot("SHA256SUMS").trim();
   const [expected, file] = sums.split(/\s+/);

@@ -68,7 +68,7 @@ They cover the parsers and helpers that can run outside a browser. They do not l
 
 ## Request a feature or report a problem
 
-Email ashutosh.agarwal@unb.ca. Please do not attach private documents.
+Email founder@joinscreenside.com. Please do not attach private documents.
 
 ## Support
 
@@ -80,4 +80,4 @@ Screenside is published under the GNU Affero General Public License v3.0. See `L
 
 It bundles third-party libraries under their own licences. See [`THIRD-PARTY-NOTICES.md`](THIRD-PARTY-NOTICES.md).
 
-Screenside is an independent project and is not affiliated with Smallpdf or any other PDF service. It is provided as is, without warranty.
+Screenside (registered as Screenside Signals) is an independent project and is not affiliated with Smallpdf or any other PDF service. It is provided as is, without warranty.
