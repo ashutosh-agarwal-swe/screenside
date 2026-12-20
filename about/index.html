@@ -1,0 +1,113 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>About Screenside</title>
+<meta name="description" content="About Screenside and its three products: Screenside tools, Screenside Campus, and Draftboard.">
+<link rel="canonical" href="https://screenside.ca/about/">
+<meta name="referrer" content="no-referrer">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'none'; style-src 'unsafe-inline'; img-src 'none'; connect-src 'none'; font-src 'none'; media-src 'none'; object-src 'none'; frame-src 'none'; manifest-src 'none'; form-action 'none'; base-uri 'none'">
+<style>
+:root {
+  --desk: #e9ebef; --panel: #ffffff; --ink: #101b3f; --muted: #5a6274; --line: #c7ccd6;
+  --accent: #16296b; --accent-ink: #ffffff; --accent-soft: #dfe4f4; --good: #4b5320; --gold: #c79a1b; --navy: #0f1b45;
+  --font-display: "Bricolage Grotesque", "Trebuchet MS", system-ui, sans-serif;
+  --font-body: "IBM Plex Sans", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --font-mono: "IBM Plex Mono", ui-monospace, Menlo, Consolas, monospace;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    color-scheme: dark;
+    --desk: #0a1024; --panel: #131b36; --ink: #e9ecf3; --muted: #a9b0c0; --line: #283256;
+    --accent: #e0b83c; --accent-ink: #0a1024; --accent-soft: #2a2f4d; --good: #a9b56b; --gold: #e0b83c; --navy: #0c1432;
+  }
+}
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--desk); color: var(--ink); font: 400 15px/1.55 var(--font-body); }
+a { color: var(--accent); }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.top { display: flex; align-items: center; gap: 16px; padding: 10px 20px; background: var(--navy); border-bottom: 3px solid var(--gold); color: #fff; }
+.brand { display: flex; align-items: baseline; gap: 10px; margin-right: auto; min-width: 0; text-decoration: none; color: #fff; }
+.brand b { font: 700 24px/1 var(--font-display); letter-spacing: -.02em; }
+.top .tagline { color: #c3c8d4; font-size: 13px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.btn { display: inline-flex; align-items: center; gap: 7px; height: 36px; padding: 0 12px; background: transparent; border: 1px solid var(--line); border-radius: 8px; white-space: nowrap; font-weight: 500; text-decoration: none; color: var(--ink); font-size: 14px; }
+.btn:hover { background: var(--accent-soft); border-color: var(--accent); }
+.top .btn { color: #fff; border-color: rgba(255,255,255,.4); }
+.top .btn:hover { background: rgba(255,255,255,.14); border-color: #fff; }
+.btn.primary { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); font-weight: 600; padding: 0 16px; }
+.btn.primary:hover { background: var(--accent); filter: brightness(1.1); }
+main { max-width: 820px; margin: 0 auto; padding: 32px 20px 56px; display: flex; flex-direction: column; gap: 22px; }
+h1 { font: 700 32px/1.1 var(--font-display); letter-spacing: -.025em; margin: 0 0 8px; }
+.lead { margin: 0; color: var(--muted); max-width: 68ch; }
+.cards { display: flex; flex-direction: column; gap: 14px; }
+.card { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 18px 20px; display: flex; flex-direction: column; gap: 8px; }
+.card-head { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 6px 14px; }
+.card h2 { font: 700 20px/1.2 var(--font-display); margin: 0; }
+.card .host { font: 500 12.5px/1 var(--font-mono); color: var(--muted); }
+.card p { margin: 0; color: var(--muted); }
+.links { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 4px; }
+.status { font-size: 13px; color: var(--muted); }
+footer { border-top: 3px solid var(--gold); padding-top: 16px; font-size: 13px; color: var(--muted); display: flex; flex-wrap: wrap; gap: 8px 18px; }
+@media (max-width: 720px) { .top .tagline { display: none; } h1 { font-size: 27px; } }
+</style>
+</head>
+<body>
+
+<header class="top">
+  <a class="brand" href="/"><b>Screenside</b></a>
+  <span class="tagline">Tools that run on your side of the screen</span>
+  <a class="btn" href="/">All tools</a>
+</header>
+
+<main>
+  <div>
+    <h1>About Screenside</h1>
+    <p class="lead">Screenside is an independent software studio based in New Brunswick, Canada, operated by Ashutosh Agarwal. Each product runs on its own site so none shares browser storage with another, and links between them open only when clicked.</p>
+  </div>
+
+  <div class="cards">
+    <section class="card">
+      <div class="card-head">
+        <h2>Screenside tools</h2>
+        <span class="host">screenside.ca</span>
+      </div>
+      <p>100 free PDF, image, text and developer tools that run entirely on your device in the browser. Nothing is uploaded, no account is needed, and there is no tracking. Published under the GNU AGPL-3.0 licence.</p>
+      <div class="links">
+        <a class="btn primary" href="/">Open Screenside tools</a>
+        <a class="btn" href="https://github.com/ashutosh-agarwal-swe/screenside" target="_blank" rel="noopener noreferrer">Source code (GitHub)</a>
+      </div>
+    </section>
+
+    <section class="card">
+      <div class="card-head">
+        <h2>Screenside Campus</h2>
+        <span class="host">joinscreenside.com</span>
+      </div>
+      <p>Student career and relationship manager for Canadian universities. Keeps track of internship and co-op applications, résumé versions and the people tied to them, with server sync and paid plans in CAD.</p>
+      <div class="links">
+        <a class="btn primary" href="https://joinscreenside.com" target="_blank" rel="noopener noreferrer">Visit Screenside Campus</a>
+      </div>
+    </section>
+
+    <section class="card">
+      <div class="card-head">
+        <h2>Draftboard</h2>
+        <span class="host">draftboard.screenside.ca</span>
+      </div>
+      <p>Browser design editor with an optional team server, published as source-available software.</p>
+      <div class="links">
+        <span class="status">Launching at draftboard.screenside.ca in late January 2027.</span>
+      </div>
+    </section>
+  </div>
+
+  <footer>
+    <a href="/">Screenside tools</a>
+    <a href="https://ko-fi.com/screenside" target="_blank" rel="noopener noreferrer">Support on Ko-fi</a>
+    <a href="https://github.com/ashutosh-agarwal-swe/screenside" target="_blank" rel="noopener noreferrer">Source code</a>
+  </footer>
+</main>
+
+</body>
+</html>

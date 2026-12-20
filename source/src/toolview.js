@@ -1,5 +1,6 @@
 /* ---------- tool registry and the generic tool bench ---------- */
 const TOOLS = [], TOOL = {};
+const STUDENT_TOOLS = new Set(["compress", "fit-size", "merge", "ocr", "to-pdf", "word-to-pdf", "excel-to-pdf", "ppt-to-pdf", "jpg-to-pdf", "converter"]);
 const CATS = { org: ["Organize", "--c-org"], conv: ["Compress and convert", "--c-conv"], edit: ["View and edit", "--c-edit"], sec: ["Sign and protect", "--c-sec"], img: ["Images", "--c-img"], text: ["Text", "--c-text"], dev: ["Developer", "--c-dev"] };
 function tool(def) { TOOLS.push(def); TOOL[def.id] = def; return def; }
 const alias = (base, over) => tool({ ...TOOL[base], ...over });
@@ -136,6 +137,13 @@ function drawBench() {
     if (t.editor && TV.err) kids.push(h("p", { class: "status err" }, TV.err));
     if (TV.out) kids.push(resultPanel(t, TV.out));
   }
+  if (SITE.campus && STUDENT_TOOLS.has(t.id)) {
+    kids.push(h("p", { class: "student-note" },
+      h("b", {}, "For students: "),
+      "Applying for internships or co-op? ",
+      h("a", { href: SITE.campus, target: "_blank", rel: "noopener noreferrer" }, "Screenside Campus"),
+      " keeps track of your applications and the people you meet."));
+  }
   B.replaceChildren(...kids.filter(Boolean));
 }
 function resultPanel(t, o) {
@@ -187,6 +195,6 @@ function buildHome() {
       SITE.kofi && h("div", {}, h("h3", {}, "Support, if you like"), h("p", {}, "Screenside is free and stays free. If it saved you time, you can ", h("a", { href: SITE.kofi, ...ext }, "leave a tip on Ko-fi"), ". This is entirely optional and unlocks nothing.")),
       mail && h("div", {}, h("h3", {}, "Request a feature"), h("p", {}, "Missing a tool, or found a file that breaks one? Email ", h("a", { href: "mailto:" + mail + "?subject=Screenside%20feature%20request" }, mail), ". Please do not attach private documents.")),
       h("div", {}, h("h3", {}, "What this cannot protect"), h("p", {}, "Screenside cannot see or stop malware or browser extensions already on your device. Those can read anything you open in any page, including here. Use a device and browser you trust for sensitive documents.")),
-      h("p", { class: "legal" }, "Screenside is an independent project and is not affiliated with Smallpdf or any other PDF service. ", SITE.source && h("a", { href: SITE.source, ...ext }, "Source code"), SITE.source && " is published under the GNU AGPL v3. ", "Provided as is, without warranty.")));
+      h("p", { class: "legal" }, "Screenside is an independent project and is not affiliated with Smallpdf or any other PDF service. ", h("a", { href: "https://screenside.ca/about/", ...ext }, "About Screenside"), " · ", SITE.source && h("a", { href: SITE.source, ...ext }, "Source code"), SITE.source && " is published under the GNU AGPL v3. ", "Provided as is, without warranty.")));
   drawHome();
 }
