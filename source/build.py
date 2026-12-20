@@ -210,7 +210,7 @@ def _parse_top_props(text, brace_pos, consts):
             depth -= 1
             i += 1
         elif depth == 1 and (ch.isalpha() or ch == "_"):
-            if re.match(r"(?:async\s+)?(?:run|fn|panel|preview|prepare|page)\s*[:(]|options\s*:", text[i:]):
+            if re.match(r"(?:async\s+)?(?:run|fn|panel|preview|prepare|page)\s*[:(]", text[i:]):
                 break
             m = re.match(r"([A-Za-z_][A-Za-z0-9_]*)\s*:\s*", text[i:])
             if not m:

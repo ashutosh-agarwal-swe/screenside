@@ -75,6 +75,12 @@ test("toolview.js STUDENT_TOOLS matches the expected student application tools",
   assert.deepEqual(found, STUDENT_EXPECTED);
 });
 
+test("indd-to-pdf landing page keeps its own preview note instead of inheriting TOPDF_NOTE", () => {
+  const html = readRoot("indd-to-pdf", "index.html");
+  assert.ok(html.includes("low resolution and no selectable text"));
+  assert.ok(!html.includes("Rebuilds text, headings"));
+});
+
 test("SHA256SUMS matches index.html", () => {
   const sums = readRoot("SHA256SUMS").trim();
   const [expected, file] = sums.split(/\s+/);
