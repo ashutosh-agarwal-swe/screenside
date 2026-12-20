@@ -13,7 +13,7 @@ give the same page and the same fingerprint, as long as Python's zlib produces t
 level-9 deflate stream. Stock zlib does; a fork such as zlib-ng may compress differently.
 Also updates the page size quoted in README.md.
 """
-import base64, gzip, hashlib, json, pathlib, re, struct, zlib
+import base64, gzip, hashlib, html as html_mod, json, pathlib, re, struct, zlib
 
 
 class BuildError(Exception):
@@ -29,8 +29,9 @@ here = pathlib.Path(__file__).resolve().parent
 root, src, vendor = here.parent, here / "src", here / "vendor"
 
 site = json.loads((here / "site.json").read_text(encoding="utf-8"))
-for key in ("kofi", "source"):
-    check(site[key] == "" or site[key].startswith("https://"), f"site.json: {key} must be empty or an https:// link")
+for key in ("kofi", "source", "campus", "draftboard", "draftboard_source"):
+    val = site.get(key, "")
+    check(val == "" or val.startswith("https://"), f"site.json: {key} must be empty or an https:// link")
 
 PARTS = ["core.js", "toolview.js", "convert.js", "hwp.js", "indd.js", "crypto.js", "tools.js", "tools2.js", "tools3.js", "pdfa.js", "compare.js", "ocr.js", "editor.js", "organize.js", "../vendor/qr/qrcode.js", "textdev.js", "images.js", "boot.js"]
 APP = "\n".join(f"/* ===== {p} ===== */\n" + (src / p).read_text(encoding="utf-8") for p in PARTS)
@@ -144,6 +145,359 @@ def build(name, with_ocr):
 
 sums = build("index.html", True)
 (root / "SHA256SUMS").write_text(sums, encoding="utf-8")
+
+BASE_URL = "https://" + (root / "CNAME").read_text(encoding="utf-8").strip()
+STATIC_CSP = (
+    "default-src 'none'; script-src 'none'; style-src 'unsafe-inline'; img-src 'none'; "
+    "connect-src 'none'; font-src 'none'; media-src 'none'; object-src 'none'; "
+    "frame-src 'none'; manifest-src 'none'; form-action 'none'; base-uri 'none'"
+)
+CAT_TITLES = {
+    "org": ("Organize", "--c-org"),
+    "conv": ("Compress and convert", "--c-conv"),
+    "edit": ("View and edit", "--c-edit"),
+    "sec": ("Sign and protect", "--c-sec"),
+    "img": ("Images", "--c-img"),
+    "text": ("Text", "--c-text"),
+    "dev": ("Developer", "--c-dev"),
+}
+RESERVED_SLUGS = {"about", "licenses", "source"}
+
+
+def _skip_js_string(text, i):
+    """Advances past a JS string literal starting at text[i]."""
+    q = text[i]
+    j = i + 1
+    n = len(text)
+    while j < n:
+        ch = text[j]
+        if ch == "\\":
+            j += 2
+        elif ch == q:
+            return j + 1
+        else:
+            j += 1
+    raise BuildError("unterminated string literal in source/src")
+
+
+def _read_js_string(text, i):
+    """Reads a double-quoted JS string literal starting at text[i] == '\"'."""
+    end = _skip_js_string(text, i)
+    raw = text[i:end]
+    return json.loads(raw.replace(r"\'", "'")), end
+
+
+def _parse_top_props(text, brace_pos, consts):
+    """Extracts top-level string properties from the JS object literal at brace_pos."""
+    props = {}
+    i = brace_pos + 1
+    n = len(text)
+    depth = 1
+    while i < n and depth > 0:
+        ch = text[i]
+        if ch == "/" and i + 1 < n and text[i + 1] == "*":
+            end = text.find("*/", i + 2)
+            i = n if end == -1 else end + 2
+        elif ch == "/" and i + 1 < n and text[i + 1] == "/":
+            end = text.find("\n", i + 2)
+            i = n if end == -1 else end + 1
+        elif ch in ('"', "'", "`"):
+            i = _skip_js_string(text, i)
+        elif ch in "{([":
+            depth += 1
+            i += 1
+        elif ch in "})]":
+            depth -= 1
+            i += 1
+        elif depth == 1 and (ch.isalpha() or ch == "_"):
+            if re.match(r"(?:async\s+)?(?:run|fn|panel|preview|prepare|page)\s*[:(]", text[i:]):
+                break
+            m = re.match(r"([A-Za-z_][A-Za-z0-9_]*)\s*:\s*", text[i:])
+            if not m:
+                i += 1
+                continue
+            key = m.group(1)
+            j = i + m.end()
+            # Parse a string expression: literal or known const, optionally joined with '+'
+            parts = []
+            ok = True
+            while True:
+                if j < n and text[j] == '"':
+                    val, j = _read_js_string(text, j)
+                    parts.append(val)
+                else:
+                    cm = re.match(r"([A-Z_][A-Z0-9_]*)", text[j:])
+                    if cm and cm.group(1) in consts:
+                        parts.append(consts[cm.group(1)])
+                        j += cm.end()
+                    else:
+                        ok = False
+                        break
+                pm = re.match(r"\s*\+\s*", text[j:])
+                if pm:
+                    j += pm.end()
+                else:
+                    break
+            if ok and parts and key in ("id", "name", "cat", "desc", "note", "link", "base"):
+                props[key] = "".join(parts)
+                i = j
+            else:
+                i += m.end()
+        else:
+            i += 1
+    return props
+
+
+def extract_tools():
+    tools = []
+    by_id = {}
+    for part in PARTS:
+        if not part.endswith(".js") or part.startswith(".."):
+            continue
+        text = (src / part).read_text(encoding="utf-8")
+        consts = {}
+        for cm in re.finditer(r'^\s*const\s+([A-Z_][A-Z0-9_]*)\s*=\s*("(?:[^"\\]|\\.)*")\s*;', text, re.M):
+            consts[cm.group(1)] = json.loads(cm.group(2))
+        for m in re.finditer(r"(?:^|\n)[ \t]*(tool|alias|textTool|imgTool)\(", text):
+            kind = m.group(1)
+            pos = m.end()
+            base_id = None
+            if kind == "alias":
+                bm = re.match(r'\s*("(?:[^"\\]|\\.)*")\s*,\s*', text[pos:])
+                check(bm, f"{part}: could not parse alias base")
+                base_id = json.loads(bm.group(1))
+                pos += bm.end()
+            while pos < len(text) and text[pos].isspace():
+                pos += 1
+            if pos >= len(text) or text[pos] != "{":
+                continue
+            props = _parse_top_props(text, pos, consts)
+            if props.get("link"):
+                continue  # skip non-OCR fallback link
+            if base_id:
+                base = by_id.get(base_id, {})
+                props.setdefault("cat", base.get("cat"))
+                if "note" not in props and "note" in base:
+                    props["note"] = base["note"]
+            if kind == "imgTool" and "cat" not in props:
+                props["cat"] = "img"
+            tid = props.get("id")
+            if not tid:
+                continue
+            check(tid not in by_id, f"duplicate tool id: {tid}")
+            check(re.fullmatch(r"[a-z0-9-]+", tid), f"invalid tool slug: {tid}")
+            check(tid not in RESERVED_SLUGS, f"tool slug collides with reserved path: {tid}")
+            for req in ("name", "cat", "desc"):
+                check(props.get(req), f"tool {tid} missing {req}")
+            check(props["cat"] in CAT_TITLES, f"tool {tid} has unknown category {props['cat']}")
+            by_id[tid] = props
+            tools.append(props)
+    check(len(tools) >= 100, f"expected at least 100 tools, found {len(tools)}")
+    return tools
+
+
+def extract_student_tools():
+    tv = (src / "toolview.js").read_text(encoding="utf-8")
+    m = re.search(r"const\s+STUDENT_TOOLS\s*=\s*new\s+Set\(\[([^\]]+)\]\)", tv)
+    check(m, "STUDENT_TOOLS not found in toolview.js")
+    return set(re.findall(r'"([a-z0-9-]+)"', m.group(1)))
+
+
+TOOL_PAGE_TEMPLATE = """<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{title}</title>
+<meta name="description" content="{meta_desc}">
+<link rel="canonical" href="{canonical}">
+<meta name="referrer" content="no-referrer">
+<meta http-equiv="Content-Security-Policy" content="{csp}">
+<style>
+:root {{
+  --desk: #e9ebef; --panel: #ffffff; --ink: #101b3f; --muted: #5a6274; --line: #c7ccd6;
+  --accent: #16296b; --accent-ink: #ffffff; --accent-soft: #dfe4f4; --good: #4b5320; --gold: #c79a1b; --navy: #0f1b45;
+  --c-org: #16296b; --c-conv: #94700a; --c-edit: #4b5320; --c-sec: #c8102e; --c-img: #5b6478; --c-text: #1f5f8b; --c-dev: #3d4a2f;
+  --font-display: "Bricolage Grotesque", "Trebuchet MS", system-ui, sans-serif;
+  --font-body: "IBM Plex Sans", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --font-mono: "IBM Plex Mono", ui-monospace, Menlo, Consolas, monospace;
+}}
+@media (prefers-color-scheme: dark) {{
+  :root {{
+    color-scheme: dark;
+    --desk: #0a1024; --panel: #131b36; --ink: #e9ecf3; --muted: #a9b0c0; --line: #283256;
+    --accent: #e0b83c; --accent-ink: #0a1024; --accent-soft: #2a2f4d; --good: #a9b56b; --gold: #e0b83c; --navy: #0c1432;
+    --c-org: #8ea2ff; --c-conv: #e0b83c; --c-edit: #a9b56b; --c-sec: #ff5c72; --c-img: #b8c0d0; --c-text: #7fc0ea; --c-dev: #c3cf8a;
+  }}
+}}
+* {{ box-sizing: border-box; }}
+body {{ margin: 0; background: var(--desk); color: var(--ink); font: 400 15px/1.55 var(--font-body); }}
+a {{ color: var(--accent); }}
+:focus-visible {{ outline: 2px solid var(--accent); outline-offset: 2px; }}
+.top {{ display: flex; align-items: center; gap: 16px; padding: 10px 20px; background: var(--navy); border-bottom: 3px solid var(--gold); color: #fff; }}
+.brand {{ display: flex; align-items: baseline; gap: 10px; margin-right: auto; min-width: 0; text-decoration: none; color: #fff; }}
+.brand b {{ font: 700 24px/1 var(--font-display); letter-spacing: -.02em; }}
+.top .tagline {{ color: #c3c8d4; font-size: 13px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }}
+.btn {{ display: inline-flex; align-items: center; gap: 7px; height: 36px; padding: 0 12px; background: transparent; border: 1px solid var(--line); border-radius: 8px; white-space: nowrap; font-weight: 500; text-decoration: none; color: var(--ink); font-size: 14px; }}
+.btn:hover {{ background: var(--accent-soft); border-color: var(--accent); }}
+.top .btn {{ color: #fff; border-color: rgba(255,255,255,.4); }}
+.top .btn:hover {{ background: rgba(255,255,255,.14); border-color: #fff; }}
+.btn.primary {{ background: var(--accent); border-color: var(--accent); color: var(--accent-ink); font-weight: 600; padding: 0 18px; }}
+.btn.primary:hover {{ background: var(--accent); filter: brightness(1.1); }}
+.btn.big {{ height: 46px; padding: 0 22px; font-size: 16px; }}
+main {{ max-width: 820px; margin: 0 auto; padding: 28px 20px 56px; display: flex; flex-direction: column; gap: 18px; --c: var({cat_var}); }}
+.crumb {{ color: var(--muted); text-decoration: none; font-size: 13px; }}
+.crumb:hover {{ color: var(--accent); }}
+.cat {{ display: inline-flex; align-items: center; gap: 8px; font: 700 12px/1 var(--font-mono); letter-spacing: .08em; text-transform: uppercase; color: var(--muted); }}
+.cat::before {{ content: ""; width: 10px; height: 10px; border-radius: 3px; background: var(--c); }}
+h1 {{ font: 700 32px/1.1 var(--font-display); letter-spacing: -.025em; margin: 4px 0 8px; }}
+.desc {{ margin: 0; font-size: 16px; color: var(--ink); max-width: 66ch; }}
+.note {{ margin: 8px 0 0; font-size: 13.5px; color: var(--muted); border-left: 3px solid var(--c); padding: 2px 0 2px 10px; max-width: 66ch; }}
+.cta {{ margin-top: 4px; }}
+.shield {{ background: var(--panel); border: 1px solid var(--line); border-left: 4px solid var(--good); border-radius: 10px; padding: 12px 14px; font-size: 14px; color: var(--muted); }}
+.shield b {{ display: block; color: var(--ink); margin-bottom: 2px; }}
+.student-note {{ margin: 0; padding: 12px 14px; border: 1px solid var(--line); border-radius: 10px; background: var(--panel); color: var(--muted); font-size: 13.5px; }}
+.student-note b {{ color: var(--ink); }}
+.student-note a {{ font-weight: 600; }}
+.more {{ background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 16px; }}
+.more h2 {{ margin: 0 0 10px; font: 700 12px/1 var(--font-mono); letter-spacing: .08em; text-transform: uppercase; color: var(--muted); }}
+.more ul {{ list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 8px 16px; font-size: 14px; }}
+footer {{ border-top: 3px solid var(--gold); padding-top: 16px; font-size: 13px; color: var(--muted); display: flex; flex-wrap: wrap; gap: 8px 18px; }}
+@media (max-width: 720px) {{ .top .tagline {{ display: none; }} h1 {{ font-size: 27px; }} }}
+</style>
+</head>
+<body>
+
+<header class="top">
+  <a class="brand" href="/"><b>Screenside</b></a>
+  <span class="tagline">Tools that run on your side of the screen</span>
+  <a class="btn" href="/">All tools</a>
+  <a class="btn" href="/about/">About</a>
+</header>
+
+<main>
+  <div>
+    <a class="crumb" href="/">&larr; All 100 tools</a>
+  </div>
+  <div>
+    <span class="cat">{cat_title}</span>
+    <h1>{name}</h1>
+    <p class="desc">{desc}</p>{note_html}
+  </div>
+  <div class="cta">
+    <a class="btn primary big" href="/#{id}">Open the tool</a>
+  </div>
+  <div class="shield">
+    <b>Runs on your device</b>
+    {name} runs entirely in your browser. Nothing is uploaded, no account is needed, and there is no tracking.
+  </div>{student_html}
+  <section class="more">
+    <h2>More in {cat_title}</h2>
+    <ul>{more_html}</ul>
+  </section>
+  <footer>
+    <a href="/">All tools</a>
+    <a href="/about/">About Screenside</a>{footer_links}
+  </footer>
+</main>
+
+</body>
+</html>
+"""
+
+
+def build_tool_pages(tools):
+    e = lambda s: html_mod.escape(s, quote=True)
+    student_tools = extract_student_tools()
+    by_cat = {}
+    for t in tools:
+        by_cat.setdefault(t["cat"], []).append(t)
+    footer_parts = []
+    if site.get("kofi"):
+        footer_parts.append(f'\n    <a href="{e(site["kofi"])}" target="_blank" rel="noopener noreferrer">Support on Ko-fi</a>')
+    if site.get("source"):
+        footer_parts.append(f'\n    <a href="{e(site["source"])}" target="_blank" rel="noopener noreferrer">Source code (AGPL-3.0)</a>')
+    footer_links = "".join(footer_parts)
+    for t in tools:
+        tid = t["id"]
+        cat_title, cat_var = CAT_TITLES[t["cat"]]
+        meta_desc = f'{t["desc"]} Runs entirely in your browser on your device — free, no uploads, no account, and no tracking.'
+        note_html = f'\n    <p class="note">{e(t["note"])}</p>' if t.get("note") else ""
+        student_html = ""
+        if site.get("campus") and tid in student_tools:
+            student_html = (
+                '\n  <p class="student-note"><b>For students:</b> Applying for internships or co-op? '
+                f'<a href="{e(site["campus"])}" target="_blank" rel="noopener noreferrer">Screenside Campus</a> '
+                "keeps track of your applications and the people you meet.</p>"
+            )
+        siblings = [x for x in by_cat[t["cat"]] if x["id"] != tid][:8]
+        more_html = "".join(f'<li><a href="/{e(x["id"])}/">{e(x["name"])}</a></li>' for x in siblings)
+        page = TOOL_PAGE_TEMPLATE.format(
+            title=e(f'{t["name"]} — Screenside'),
+            meta_desc=e(meta_desc),
+            canonical=e(f"{BASE_URL}/{tid}/"),
+            csp=STATIC_CSP,
+            cat_var=cat_var,
+            cat_title=e(cat_title),
+            name=e(t["name"]),
+            desc=e(t["desc"]),
+            note_html=note_html,
+            id=e(tid),
+            student_html=student_html,
+            more_html=more_html,
+            footer_links=footer_links,
+        )
+        out_dir = root / tid
+        out_dir.mkdir(exist_ok=True)
+        (out_dir / "index.html").write_bytes(page.encode("utf-8"))
+    print(f"tool pages: {len(tools)} written")
+
+
+def build_about():
+    e = lambda s: html_mod.escape(s, quote=True)
+    about = (src / "about.html").read_text(encoding="utf-8")
+    about = about.replace("<!--CSP-->", f'<meta http-equiv="Content-Security-Policy" content="{STATIC_CSP}">')
+    tools_source = f'<a class="btn" href="{e(site["source"])}" target="_blank" rel="noopener noreferrer">Source code (GitHub)</a>' if site.get("source") else ""
+    campus_link = f'<a class="btn primary" href="{e(site["campus"])}" target="_blank" rel="noopener noreferrer">Visit Screenside Campus</a>' if site.get("campus") else ""
+    db_links = []
+    if site.get("draftboard"):
+        db_links.append(f'<a class="btn primary" href="{e(site["draftboard"])}" target="_blank" rel="noopener noreferrer">Open Draftboard</a>')
+    if site.get("draftboard_source"):
+        db_links.append(f'<a class="btn" href="{e(site["draftboard_source"])}" target="_blank" rel="noopener noreferrer">Source code (GitHub)</a>')
+    if not db_links:
+        db_links.append('<span class="status">Launching at draftboard.screenside.ca in late January 2027.</span>')
+    footer_parts = []
+    if site.get("kofi"):
+        footer_parts.append(f'<a href="{e(site["kofi"])}" target="_blank" rel="noopener noreferrer">Support on Ko-fi</a>')
+    if site.get("source"):
+        footer_parts.append(f'<a href="{e(site["source"])}" target="_blank" rel="noopener noreferrer">Source code</a>')
+    about = about.replace("<!--TOOLS_SOURCE-->", tools_source)
+    about = about.replace("<!--CAMPUS_LINK-->", campus_link)
+    about = about.replace("<!--DRAFTBOARD_LINKS-->", "\n        ".join(db_links))
+    about = about.replace("<!--FOOTER_LINKS-->", "\n    ".join(footer_parts))
+    out_dir = root / "about"
+    out_dir.mkdir(exist_ok=True)
+    (out_dir / "index.html").write_bytes(about.encode("utf-8"))
+    print("about/index.html: written")
+
+
+def build_crawl_files(tools):
+    robots = f"User-agent: *\nAllow: /\n\nSitemap: {BASE_URL}/sitemap.xml\n"
+    (root / "robots.txt").write_bytes(robots.encode("utf-8"))
+    urls = [f"{BASE_URL}/", f"{BASE_URL}/about/"] + [f'{BASE_URL}/{t["id"]}/' for t in tools]
+    lines = ['<?xml version="1.0" encoding="UTF-8"?>', '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">']
+    for u in urls:
+        lines.append(f"  <url><loc>{html_mod.escape(u)}</loc></url>")
+    lines.append("</urlset>\n")
+    (root / "sitemap.xml").write_bytes("\n".join(lines).encode("utf-8"))
+    print(f"robots.txt + sitemap.xml: {len(urls)} URLs")
+
+
+all_tools = extract_tools()
+build_tool_pages(all_tools)
+build_about()
+build_crawl_files(all_tools)
+
 # the size quoted in the README comes from the page just built
 readme = root / "README.md"
 text = readme.read_text(encoding="utf-8")
