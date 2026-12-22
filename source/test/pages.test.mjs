@@ -91,6 +91,7 @@ test("public contact address uses owner domain with no university email", () => 
   }
   assert.ok(readRoot("README.md").includes("founder@joinscreenside.com"));
   assert.ok(readRoot("about", "index.html").includes("Screenside Signals"));
+  assert.ok(!readRoot("about", "index.html").includes("Ashutosh Agarwal"));
 });
 
 test("SHA256SUMS matches index.html", () => {
