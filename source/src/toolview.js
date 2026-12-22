@@ -171,11 +171,20 @@ addEventListener("dragleave", e => { if (tvDragOk(e) && --tvDepth <= 0) { tvDept
 addEventListener("drop", e => { if (!tvDragOk(e)) return; e.preventDefault(); tvDepth = 0; document.body.classList.remove("tooldrag"); tvAdd([...e.dataTransfer.files]); });
 
 /* home */
-function drawHome(q = "") {
+let homeCat = "";
+function drawHome(q = $("search")?.value || "") {
   q = q.trim().toLowerCase();
+  const activeCat = q ? "" : homeCat;
+  for (const b of document.querySelectorAll(".cat-pill")) {
+    const on = (b.dataset.cat || "") === activeCat;
+    b.classList.toggle("on", on);
+    b.setAttribute("aria-selected", String(on));
+  }
   const secs = Object.entries(CATS).map(([cat, [title, c]]) => {
+    if (activeCat && activeCat !== cat) return false;
     const list = TOOLS.filter(t => t.cat === cat && (!q || (t.name + " " + t.desc + " " + (t.keys || "")).toLowerCase().includes(q)));
-    return list.length && h("section", { class: "cat", style: { "--c": `var(${c})` } }, h("h2", {}, title),
+    return list.length && h("section", { class: "cat", style: { "--c": `var(${c})` } },
+      h("h2", {}, title, h("span", { class: "cat-n" }, String(list.length))),
       h("div", { class: "tgrid" }, list.map(t => h("a", { class: "tcard", href: t.link || "#" + t.id }, h("span", { class: "ti", html: ic(t.icon) }), h("span", {}, h("b", {}, t.name), h("small", {}, t.desc))))));
   }).filter(Boolean);
   const body = $("homeBody"); body.replaceChildren(...(secs.length ? secs : [h("p", { class: "status" }, "No tool matches that search.")]));
@@ -183,12 +192,26 @@ function drawHome(q = "") {
 function buildHome() {
   const mail = SITE.mail[0] && SITE.mail[1] ? SITE.mail.join("@") : "";
   const ext = { target: "_blank", rel: "noopener noreferrer" };
+  const pill = (cat, title, count, c) => h("button", {
+    type: "button", role: "tab", "aria-selected": String(cat === homeCat), class: "cat-pill" + (cat === homeCat ? " on" : ""), "data-cat": cat,
+    style: c ? { "--c": `var(${c})` } : undefined,
+    onclick: () => { homeCat = cat; const s = $("search"); if (s && s.value) s.value = ""; drawHome(""); }
+  }, c && h("span", { class: "dot" }), title, h("span", { class: "n" }, String(count)));
+  const pills = [pill("", "All tools", TOOLS.length), ...Object.entries(CATS).map(([cat, [title, c]]) => pill(cat, title, TOOLS.filter(t => t.cat === cat).length, c))];
+  const searchInput = h("input", { class: "search", id: "search", type: "search", placeholder: "Find a tool (merge, compress, json…)", "aria-label": "Find a tool", oninput: e => drawHome(e.target.value) });
   $("home").replaceChildren(
-    h("div", { class: "hero" }, h("div", {}, h("h1", {}, "Screenside"), h("p", {}, TOOLS.length + " tools for PDFs, pictures, text and code")),
-      h("input", { class: "search", id: "search", type: "search", placeholder: "Find a tool", "aria-label": "Find a tool", oninput: e => drawHome(e.target.value) })),
-    h("div", { class: "shield", html: ic("lock") }, h("div", {}, h("b", {}, PUBLIC_BUILD ? "Your files cannot leave this device" : "Your files stay on this device"),
-      h("span", {}, PUBLIC_BUILD ? "This page has no server, no account, no tracking and no storage. Its security policy blocks every connection the page itself could open, so even a faulty tool could not send a file anywhere. A file leaves only when you send it: by downloading it, by using Share, or by attaching it to an email yourself. Close the tab and everything is gone."
-        : "The tools run inside this page and upload nothing."))),
+    h("div", { class: "hero" },
+      h("div", { class: "hero-copy" },
+        h("span", { class: "hero-badge" }, h("span", { html: ic("lock"), style: { display: "inline-flex" } }), "Browser-only · Zero uploads · No tracking"),
+        h("h1", {}, "Screenside"),
+        h("p", {}, TOOLS.length + " free tools for PDFs, pictures, text and code — running entirely on your device.")),
+      h("div", { class: "search-wrap" }, h("span", { html: ic("zoom") }), searchInput, h("kbd", { "aria-hidden": "true" }, "/"))),
+    h("div", { class: "shield" },
+      h("span", { class: "shield-ic", html: ic("lock") }),
+      h("div", {}, h("b", {}, PUBLIC_BUILD ? "Your files cannot leave this device" : "Your files stay on this device"),
+        h("span", {}, PUBLIC_BUILD ? "This page has no server, no account, no tracking and no storage. Its security policy blocks every connection the page itself could open, so even a faulty tool could not send a file anywhere. A file leaves only when you send it: by downloading it, by using Share, or by attaching it to an email yourself. Close the tab and everything is gone."
+          : "The tools run inside this page and upload nothing."))),
+    h("div", { class: "cat-bar", role: "tablist", "aria-label": "Tool categories" }, pills),
     h("div", { id: "homeBody", style: { display: "flex", flexDirection: "column", gap: "26px" } }),
     h("p", { class: "missing", html: "<b>Not in this build.</b> Old binary .doc, .xls and .ppt files, and HWP 3, password-protected or distribution (read-only) HWP files: this page cannot read them. HWP 5 .hwp and .hwpx files do convert. Share links, signature requests, accounts and cloud storage: each needs a server, and a server would mean uploading your files." }),
     h("footer", { class: "foot" },
@@ -196,5 +219,10 @@ function buildHome() {
       mail && h("div", {}, h("h3", {}, "Request a feature"), h("p", {}, "Missing a tool, or found a file that breaks one? Email ", h("a", { href: "mailto:" + mail + "?subject=Screenside%20feature%20request" }, mail), ". Please do not attach private documents.")),
       h("div", {}, h("h3", {}, "What this cannot protect"), h("p", {}, "Screenside cannot see or stop malware or browser extensions already on your device. Those can read anything you open in any page, including here. Use a device and browser you trust for sensitive documents.")),
       h("p", { class: "legal" }, "Screenside is an independent project and is not affiliated with Smallpdf or any other PDF service. ", h("a", { href: "https://screenside.ca/about/", ...ext }, "About Screenside"), " · ", SITE.source && h("a", { href: SITE.source, ...ext }, "Source code"), SITE.source && " is published under the GNU AGPL v3. ", "Provided as is, without warranty.")));
+  addEventListener("keydown", e => {
+    if (e.key === "/" && App.route === "home" && !e.ctrlKey && !e.metaKey && !e.altKey && !/INPUT|TEXTAREA|SELECT/.test(document.activeElement?.tagName)) {
+      e.preventDefault(); searchInput.focus();
+    }
+  });
   drawHome();
 }
