@@ -198,6 +198,15 @@ function buildHome() {
     onclick: () => { homeCat = cat; const s = $("search"); if (s && s.value) s.value = ""; drawHome(""); }
   }, c && h("span", { class: "dot" }), title, h("span", { class: "n" }, String(count)));
   const pills = [pill("", "All tools", TOOLS.length), ...Object.entries(CATS).map(([cat, [title, c]]) => pill(cat, title, TOOLS.filter(t => t.cat === cat).length, c))];
+  const catBar = h("div", { class: "cat-bar", role: "tablist", "aria-label": "Tool categories", onkeydown: e => {
+    const idx = pills.indexOf(e.target); if (idx < 0) return;
+    let next = -1;
+    if (e.key === "ArrowRight") next = (idx + 1) % pills.length;
+    else if (e.key === "ArrowLeft") next = (idx - 1 + pills.length) % pills.length;
+    else if (e.key === "Home") next = 0;
+    else if (e.key === "End") next = pills.length - 1;
+    if (next >= 0) { e.preventDefault(); pills[next].focus(); pills[next].click(); }
+  } }, pills);
   const searchInput = h("input", { class: "search", id: "search", type: "search", placeholder: "Find a tool (merge, compress, json…)", "aria-label": "Find a tool", oninput: e => drawHome(e.target.value) });
   $("home").replaceChildren(
     h("div", { class: "hero" },
@@ -211,7 +220,7 @@ function buildHome() {
       h("div", {}, h("b", {}, PUBLIC_BUILD ? "Your files cannot leave this device" : "Your files stay on this device"),
         h("span", {}, PUBLIC_BUILD ? "This page has no server, no account, no tracking and no storage. Its security policy blocks every connection the page itself could open, so even a faulty tool could not send a file anywhere. A file leaves only when you send it: by downloading it, by using Share, or by attaching it to an email yourself. Close the tab and everything is gone."
           : "The tools run inside this page and upload nothing."))),
-    h("div", { class: "cat-bar", role: "tablist", "aria-label": "Tool categories" }, pills),
+    catBar,
     h("div", { id: "homeBody", style: { display: "flex", flexDirection: "column", gap: "26px" } }),
     h("p", { class: "missing", html: "<b>Not in this build.</b> Old binary .doc, .xls and .ppt files, and HWP 3, password-protected or distribution (read-only) HWP files: this page cannot read them. HWP 5 .hwp and .hwpx files do convert. Share links, signature requests, accounts and cloud storage: each needs a server, and a server would mean uploading your files." }),
     h("footer", { class: "foot" },
