@@ -518,7 +518,7 @@ async function epubBlocks(zip) {
   const out = [];
   for (const ref of opf.getElementsByTagName("itemref")) {
     const href = items[ref.getAttribute("idref")]; if (!href) continue;
-    let rel; try { rel = decodeURIComponent(href.split("#")[0]); } catch { continue; }
+    let rel; try { rel = decodeURIComponent(href.split("#")[0]); } catch { throw new Error("This EPUB file has a damaged chapter link."); }
     const f = zip.file(dir + rel); if (!f) continue;
     const d = new DOMParser().parseFromString(await f.async("string"), "text/html"), bl = domToBlocks(d.body);
     if (bl.length) { if (out.length) out.push({ type: "break" }); out.push(...bl); }
