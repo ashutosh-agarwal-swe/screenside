@@ -7,7 +7,7 @@
 <meta name="description" content="100 free PDF, image, text and developer tools that run entirely in your browser. Nothing is uploaded, no account is needed, and there is no tracking.">
 <link rel="canonical" href="https://screenside.ca/">
 <meta name="referrer" content="no-referrer">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-widN5R9ljDb6dNKwuonu9N+AwgiUsO10rdTFk7O9DnM=' 'wasm-unsafe-eval' blob:; worker-src blob:; child-src blob:; style-src 'unsafe-inline'; img-src blob: data:; connect-src 'none'; font-src 'none'; media-src 'none'; object-src 'none'; frame-src 'none'; manifest-src 'none'; form-action 'none'; base-uri 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-GM2eHxp0cv97N5GR/K0/QB1nsYqCHZ2l1q+ndQUrtBw=' 'wasm-unsafe-eval' blob:; worker-src blob:; child-src blob:; style-src 'unsafe-inline'; img-src blob: data:; connect-src 'none'; font-src 'none'; media-src 'none'; object-src 'none'; frame-src 'none'; manifest-src 'none'; form-action 'none'; base-uri 'none'">
 <style>
 /* Layout idea: a light table. One fixed header, then a single view at a time: tool shelf, tool bench, page desk or page editor. */
 :root {
@@ -1275,13 +1275,14 @@ function buildHome() {
   }, c && h("span", { class: "dot" }), title, h("span", { class: "n" }, String(count)));
   const pills = [pill("", "All tools", TOOLS.length), ...Object.entries(CATS).map(([cat, [title, c]]) => pill(cat, title, TOOLS.filter(t => t.cat === cat).length, c))];
   const catBar = h("div", { class: "cat-bar", role: "tablist", "aria-label": "Tool categories", onkeydown: e => {
+    if (e.altKey || e.ctrlKey || e.metaKey || e.shiftKey) return;
     const idx = pills.indexOf(e.target); if (idx < 0) return;
     let next = -1;
     if (e.key === "ArrowRight") next = (idx + 1) % pills.length;
     else if (e.key === "ArrowLeft") next = (idx - 1 + pills.length) % pills.length;
     else if (e.key === "Home") next = 0;
     else if (e.key === "End") next = pills.length - 1;
-    if (next >= 0) { e.preventDefault(); pills[next].focus(); pills[next].click(); }
+    if (next >= 0 && next !== idx) { e.preventDefault(); pills[next].focus(); pills[next].click(); }
   } }, pills);
   const searchInput = h("input", { class: "search", id: "search", type: "search", placeholder: "Find a tool (merge, compress, json…)", "aria-label": "Find a tool", oninput: e => drawHome(e.target.value) });
   $("home").replaceChildren(

@@ -199,13 +199,14 @@ function buildHome() {
   }, c && h("span", { class: "dot" }), title, h("span", { class: "n" }, String(count)));
   const pills = [pill("", "All tools", TOOLS.length), ...Object.entries(CATS).map(([cat, [title, c]]) => pill(cat, title, TOOLS.filter(t => t.cat === cat).length, c))];
   const catBar = h("div", { class: "cat-bar", role: "tablist", "aria-label": "Tool categories", onkeydown: e => {
+    if (e.altKey || e.ctrlKey || e.metaKey || e.shiftKey) return;
     const idx = pills.indexOf(e.target); if (idx < 0) return;
     let next = -1;
     if (e.key === "ArrowRight") next = (idx + 1) % pills.length;
     else if (e.key === "ArrowLeft") next = (idx - 1 + pills.length) % pills.length;
     else if (e.key === "Home") next = 0;
     else if (e.key === "End") next = pills.length - 1;
-    if (next >= 0) { e.preventDefault(); pills[next].focus(); pills[next].click(); }
+    if (next >= 0 && next !== idx) { e.preventDefault(); pills[next].focus(); pills[next].click(); }
   } }, pills);
   const searchInput = h("input", { class: "search", id: "search", type: "search", placeholder: "Find a tool (merge, compress, json…)", "aria-label": "Find a tool", oninput: e => drawHome(e.target.value) });
   $("home").replaceChildren(
