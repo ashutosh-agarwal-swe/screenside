@@ -85,7 +85,13 @@ async function tvRun() {
   const gen = TV.gen, rev = TV.rev, ac = new AbortController(), job = { files: [...TV.files], opts: { ...TV.opts }, dyn: TV.dyn, x: TV.x };
   const mine = () => TV.gen === gen && TV.rev === rev && !ac.signal.aborted;
   TV.busy = true; TV.job = ac; TV.err = ""; TV.out = null; drawBench(); progress("Working…"); await sleep0();
-  try { const res = await t.run({ ...job, signal: ac.signal, progress: msg => { if (ac.signal.aborted) throw abortErr(); if (mine()) progress(msg); } }); if (mine()) TV.out = normOut(res); }
+  try {
+    const res = await t.run({ ...job, signal: ac.signal, progress: msg => { if (ac.signal.aborted) throw abortErr(); if (mine()) progress(msg); } });
+    if (mine()) {
+      TV.out = normOut(res);
+      for (const o of [...(t.options || []), ...(TV.dyn || [])]) if (o.type === "password") TV.opts[o.id] = "";
+    }
+  }
   catch (e) { if (!ac.signal.aborted) console.warn(e); if (mine()) TV.err = e?.message || String(e); }
   if (TV.job !== ac) return;
   TV.job = null; TV.busy = false; drawBench();

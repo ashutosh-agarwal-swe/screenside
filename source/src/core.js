@@ -2,7 +2,7 @@
 import * as pdfjsLib from "./vendor/pdf.min.js";
 pdfjsLib.GlobalWorkerOptions.workerSrc = new URL("./vendor/pdf.worker.min.js", import.meta.url).href;
 const PDFJS_EXTRA = { wasmUrl: new URL("./vendor/wasm/", import.meta.url).href };
-const embeddedLib = () => null;
+const embeddedLib = () => null, lazyBytes = () => null, lazyLib = () => null;
 const PUBLIC_BUILD = false;
 /*END*/
 /* Owner settings: the optional support link and the feature-request address (written in two parts to slow down address harvesters). */
@@ -62,9 +62,10 @@ const App = { route: "home", pending: null };
 /* ---------- files ---------- */
 const IMG_EXT = /^(png|jpe?g|webp|gif|bmp|tiff?|heic|heif|psd)$/, BUNDLED_IMG_EXT = /^(tiff?|heic|heif|psd)$/;
 function kindOf(f) {
-  const e = extOf(f.name);
-  if (f.type === "application/pdf" || e === "pdf") return "pdf";
-  if (IMG_EXT.test(e) || (f.type || "").startsWith("image/")) return "image";
+  const e = extOf(f.name), t = (f.type || "").toLowerCase();
+  if (t === "application/pdf" || e === "pdf") return "pdf";
+  if (t === "image/svg+xml" || e === "svg") return "svg";
+  if (IMG_EXT.test(e) || t.startsWith("image/")) return "image";
   return e || "other";
 }
 const readBytes = async f => new Uint8Array(await f.arrayBuffer());
@@ -94,6 +95,11 @@ async function openJs(bytes, password) {
     throw new Error("This PDF could not be opened. It may be damaged.");
   }
 }
+async function withJs(bytes, password, fn) {
+  if (typeof password === "function") { fn = password; password = undefined; }
+  const js = await openJs(bytes, password);
+  try { return await fn(js); } finally { js.destroy?.(); }
+}
 async function renderPage(js, n, { scale, maxSide, rotation } = {}) {
   const pg = await js.getPage(n);
   const rot = rotation == null ? pg.rotate : (pg.rotate + rotation) % 360;
@@ -121,7 +127,10 @@ function parseRanges(s, n) {
     const val = v => v === "last" ? n : +v;
     const a = m[1] != null ? val(m[1]) : 1, b = m[2] ? (m[3] != null ? val(m[3]) : n) : a;
     for (const v of [a, b]) if (v < 1 || v > n) throw new Error(`Page ${v} does not exist. This file has ${n} page${n === 1 ? "" : "s"}.`);
-    const step = a <= b ? 1 : -1; for (let i = a; i !== b + step; i += step) out.push(i - 1);
+    const step = a <= b ? 1 : -1; for (let i = a; i !== b + step; i += step) {
+      out.push(i - 1);
+      if (out.length > Math.max(n * 4, 2000)) throw new Error("Too many pages requested in one run. Shorten the page list.");
+    }
   }
   return out;
 }
@@ -143,11 +152,14 @@ async function makeZip(files) {
 }
 const loadedScripts = new Map();
 function loadScript(src) {
-  if (!loadedScripts.has(src)) loadedScripts.set(src, new Promise((res, rej) => {
-    const s = h("script", { src: embeddedLib(src) || src }); s.onload = res;
-    /* forget the failure, so the next try loads it again instead of failing for the rest of the visit */
-    s.onerror = () => { loadedScripts.delete(src); s.remove(); rej(new Error("A required component could not be loaded.")); }; document.head.append(s);
-  }));
+  if (!loadedScripts.has(src)) loadedScripts.set(src, (async () => {
+    const url = await lazyLib(src) || embeddedLib(src) || src;
+    await new Promise((res, rej) => {
+      const s = h("script", { src: url }); s.onload = res;
+      /* forget the failure, so the next try loads it again instead of failing for the rest of the visit */
+      s.onerror = () => { loadedScripts.delete(src); s.remove(); rej(new Error("A required component could not be loaded.")); }; document.head.append(s);
+    });
+  })());
   return loadedScripts.get(src);
 }
 
@@ -218,7 +230,7 @@ async function* bundledPages(file) {
   try {
     if (ext === "heic" || ext === "heif") {
       await loadScript("./vendor/img/libheif.js");
-      heifLib ||= libheif({ wasmBinary: embeddedBytes("img/libheif.wasm") });
+      heifLib ||= libheif({ wasmBinary: await lazyBytes("img/libheif.wasm") });
       const dec = new heifLib.HeifDecoder(); let imgs = [], data, w, h;
       try {
         imgs = dec.decode(buf) || [];
@@ -266,6 +278,7 @@ async function* bundledPages(file) {
 async function* picturesOf(file, name = file.name) {
   if (BUNDLED_IMG_EXT.test(extOf(name))) { yield* bundledPages(new File([file], name)); return; }
   let bmp; try { bmp = await createImageBitmap(file); } catch { throw new Error(`${name} is not a picture this browser can read.`); }
+  if (bmp.width * bmp.height > MAX_PIXELS) { const w = bmp.width, hh = bmp.height; bmp.close?.(); throw new Error(`${name} is ${w} × ${hh} pixels, which is too large to convert here.`); }
   yield bmp;
 }
 async function pictureOf(file, name = file.name) { for await (const p of picturesOf(file, name)) return p; }
@@ -283,8 +296,12 @@ async function imageToPdf(file, { page = "fit", margin = 0 } = {}) {
     } catch { img = null; }
     if (!img) {
       let bmp; try { bmp = await createImageBitmap(file); } catch { throw new Error(`${file.name} is not an image this browser can read.`); }
-      const cv = document.createElement("canvas"); cv.width = bmp.width; cv.height = bmp.height; cv.getContext("2d").drawImage(bmp, 0, 0);
-      img = await doc.embedPng(await canvasBytes(cv));
+      try {
+        if (bmp.width * bmp.height > MAX_PIXELS) throw new Error(`${file.name} is ${bmp.width} × ${bmp.height} pixels, which is too large to convert here.`);
+        const cv = document.createElement("canvas"); cv.width = bmp.width; cv.height = bmp.height; cv.getContext("2d").drawImage(bmp, 0, 0);
+        img = await doc.embedPng(await canvasBytes(cv));
+        cv.width = cv.height = 0;
+      } finally { bmp.close?.(); }
     }
     imgs.push(img);
   }

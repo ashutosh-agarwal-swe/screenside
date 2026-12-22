@@ -28,6 +28,7 @@ async function pdfPwHash(pw, salt, u = new Uint8Array(0)) {
 const PW_MAX_BYTES = 127;
 const pwBytes = pw => new TextEncoder().encode(String(pw).normalize("NFKC")).length;
 function checkPwLength(pw, what = "The password") {
+  if (String(pw).includes("\0")) throw new Error(`${what} cannot contain a NUL character.`);
   const n = pwBytes(pw); if (n > PW_MAX_BYTES) throw new Error(`${what} is ${n} bytes long, but a PDF password can be at most ${PW_MAX_BYTES} bytes (about 127 plain letters, fewer with accents or other scripts). Choose a shorter one.`);
 }
 const PW_HINT = "Up to 127 bytes: about 127 plain letters, fewer with accents or other scripts.";
@@ -37,29 +38,32 @@ async function encryptPdf(bytes, userPw, ownerPw = userPw, P = -4) {
   const cbc = aesCbcEnc, hash = pdfPwHash;
   const doc = await PDFDocument.load(bytes, { updateMetadata: false }), ctx = doc.context;
   const id = rnd(16), fk = rnd(32), up = pwb(userPw), op = pwb(ownerPw), uvs = rnd(8), uks = rnd(8), ovs = rnd(8), oks = rnd(8);
-  const U = catBytes(await hash(up, uvs), uvs, uks), UE = await cbc(await hash(up, uks), Z, fk, false);
-  const O = catBytes(await hash(op, ovs, U), ovs, oks), OE = await cbc(await hash(op, oks, U), Z, fk, false);
-  const pm = new Uint8Array(16); new DataView(pm.buffer).setInt32(0, P, true); pm.set([255, 255, 255, 255, 84, 97, 100, 98], 4); pm.set(rnd(4), 12);
-  const Perms = await cbc(fk, Z, pm, false);
-  const aes = async (k, data) => { const iv = rnd(16); return catBytes(iv, await cbc(fk, iv, data, true)); };
-  const objKey = () => fk;
-  const isStr = v => v instanceof PDFString || v instanceof PDFHexString;
-  const encStr = async (v, k) => PDFHexString.of(hexOf(await aes(k, v.asBytes())));
-  async function walk(obj, k) {
-    if (obj instanceof PDFDict) { for (const [name, v] of obj.entries()) { if (isStr(v)) obj.set(name, await encStr(v, k)); else if (v instanceof PDFDict || v instanceof PDFArray) await walk(v, k); } }
-    else if (obj instanceof PDFArray) { for (let i = 0; i < obj.size(); i++) { const v = obj.get(i); if (isStr(v)) obj.set(i, await encStr(v, k)); else if (v instanceof PDFDict || v instanceof PDFArray) await walk(v, k); } }
-  }
-  for (const [ref, obj] of ctx.enumerateIndirectObjects()) {
-    const k = objKey(ref);
-    if (obj instanceof PL.PDFStream) { await walk(obj.dict, k); ctx.assign(ref, PDFRawStream.of(obj.dict, await aes(k, obj instanceof PDFRawStream ? obj.contents : obj.getContents()))); }
-    else if (isStr(obj)) ctx.assign(ref, await encStr(obj, k));
-    else await walk(obj, k);
-  }
-  const enc = ctx.obj({ Filter: "Standard", V: 5, R: 6, Length: 256, P, EncryptMetadata: true, StmF: "StdCF", StrF: "StdCF", CF: { StdCF: { Type: "CryptFilter", CFM: "AESV3", AuthEvent: "DocOpen", Length: 32 } } });
-  for (const [k, v] of Object.entries({ O, U, OE, UE, Perms })) enc.set(PDFName.of(k), PDFHexString.of(hexOf(v)));
-  ctx.trailerInfo.Encrypt = ctx.register(enc);
-  ctx.trailerInfo.ID = ctx.obj([PDFHexString.of(hexOf(id)), PDFHexString.of(hexOf(id))]);
-  return await PL.PDFWriter.forContext(ctx, 50).serializeToBuffer();
+  try {
+    const U = catBytes(await hash(up, uvs), uvs, uks), UE = await cbc(await hash(up, uks), Z, fk, false);
+    const O = catBytes(await hash(op, ovs, U), ovs, oks), OE = await cbc(await hash(op, oks, U), Z, fk, false);
+    const pm = new Uint8Array(16); new DataView(pm.buffer).setInt32(0, P, true); pm.set([255, 255, 255, 255, 84, 97, 100, 98], 4); pm.set(rnd(4), 12);
+    const Perms = await cbc(fk, Z, pm, false);
+    const aes = async (k, data) => { const iv = rnd(16); return catBytes(iv, await cbc(fk, iv, data, true)); };
+    const objKey = () => fk;
+    const isStr = v => v instanceof PDFString || v instanceof PDFHexString;
+    const encStr = async (v, k) => PDFHexString.of(hexOf(await aes(k, v.asBytes())));
+    async function walk(obj, k, depth = 0) {
+      if (depth > 128) throw new Error("This PDF has too many nested objects to encrypt safely.");
+      if (obj instanceof PDFDict) { for (const [name, v] of obj.entries()) { if (isStr(v)) obj.set(name, await encStr(v, k)); else if (v instanceof PDFDict || v instanceof PDFArray) await walk(v, k, depth + 1); } }
+      else if (obj instanceof PDFArray) { for (let i = 0; i < obj.size(); i++) { const v = obj.get(i); if (isStr(v)) obj.set(i, await encStr(v, k)); else if (v instanceof PDFDict || v instanceof PDFArray) await walk(v, k, depth + 1); } }
+    }
+    for (const [ref, obj] of ctx.enumerateIndirectObjects()) {
+      const k = objKey(ref);
+      if (obj instanceof PL.PDFStream) { await walk(obj.dict, k); ctx.assign(ref, PDFRawStream.of(obj.dict, await aes(k, obj instanceof PDFRawStream ? obj.contents : obj.getContents()))); }
+      else if (isStr(obj)) ctx.assign(ref, await encStr(obj, k));
+      else await walk(obj, k);
+    }
+    const enc = ctx.obj({ Filter: "Standard", V: 5, R: 6, Length: 256, P, EncryptMetadata: true, StmF: "StdCF", StrF: "StdCF", CF: { StdCF: { Type: "CryptFilter", CFM: "AESV3", AuthEvent: "DocOpen", Length: 32 } } });
+    for (const [k, v] of Object.entries({ O, U, OE, UE, Perms })) enc.set(PDFName.of(k), PDFHexString.of(hexOf(v)));
+    ctx.trailerInfo.Encrypt = ctx.register(enc);
+    ctx.trailerInfo.ID = ctx.obj([PDFHexString.of(hexOf(id)), PDFHexString.of(hexOf(id))]);
+    return await PL.PDFWriter.forContext(ctx, 50).serializeToBuffer();
+  } finally { fk.fill(0); up.fill(0); op.fill(0); }
 }
 
 /* standard security handler, R2 to R6 with RC4 or AES: decrypting the objects in place keeps forms, links and tags, which a Ghostscript rewrite drops */

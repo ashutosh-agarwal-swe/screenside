@@ -11,7 +11,8 @@ if (!OCR_EMBEDDED) {
     const langs = codes.map(code => ({ code, data: embeddedBytes(`ocr/${code}.traineddata.gz`) }));
     if (langs.some(l => !l.data)) throw new Error("The language data is missing from this copy of the page.");
     /* The engine core and the worker go into one in-memory script. With the core already present, the worker never tries to load it from an address. */
-    const starter = URL.createObjectURL(new Blob([embeddedBytes("./vendor/ocr/tesseract-core-simd-lstm.wasm.js"), "\n;\n", embeddedBytes("./vendor/ocr/worker.min.js")], { type: "text/javascript" }));
+    const [coreJs, workerJs] = await Promise.all([lazyBytes("./vendor/ocr/tesseract-core-simd-lstm.wasm.js"), lazyBytes("./vendor/ocr/worker.min.js")]);
+    const starter = URL.createObjectURL(new Blob([coreJs, "\n;\n", workerJs], { type: "text/javascript" }));
     /* the worker has read the script once it starts or fails, so the address can go either way */
     return await new Promise((res, rej) => {
       window.Tesseract.createWorker(langs, 1, {
@@ -29,7 +30,8 @@ if (!OCR_EMBEDDED) {
       { id: "skip", label: "Skip pages that already have a text layer (100 characters or more)", type: "check", default: true, wide: true, hint: "Pages with less, such as a title or a page number over a scan, are still read. Words that are already searchable are never added a second time." }],
     async run({ files: [f], opts: o, progress, signal }) {
       const bytes = f.kind === "image" ? await imageToPdf(f.file) : f.bytes;   /* a photo becomes a one-page PDF first */
-      const js = await openJs(bytes), idx = parseRanges(o.pages, js.numPages), dpi = +o.dpi, codes = o.lang.split("+"), texts = [];
+      return await withJs(bytes, async js => {
+      const idx = parseRanges(o.pages, js.numPages), dpi = +o.dpi, codes = o.lang.split("+"), texts = [];
       let at = "", words = 0, read = 0, skipped = 0, conf = 0, empty = 0, dup = 0;
       progress("Starting the text reader…");
       const worker = await startReader(codes, m => { try { if (m.status === "recognizing text") progress(`${at}: ${Math.round((m.progress || 0) * 100)}%`); else if (!at && m.status) progress(`Starting the text reader (${m.status})…`); } catch {} });
@@ -79,5 +81,6 @@ if (!OCR_EMBEDDED) {
         poor && h("p", { class: "status err" }, "Check this result carefully. Low confidence or empty pages usually mean handwriting, a blurred or dark photo, or the wrong language chosen. This tool cannot read handwriting."), h("div", { style: { margin: "10px 0 6px" } }, find), hits);
       return { files: [one(f, "-searchable", await doc.save()), one(f, "-text", all, "txt")], text: all, el, warn: poor,
         note: `Read ${read} page${read === 1 ? "" : "s"} and found ${words.toLocaleString("en-US")} words` + (avg < 80 ? ". Confidence is low" : "") + (empty ? `. Nothing was read on ${empty} page${empty === 1 ? "" : "s"}` : "") };
+      });
     } });
 }

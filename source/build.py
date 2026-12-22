@@ -79,7 +79,7 @@ def embed(libs):
         if f.endswith(".gz"):   # already compressed: packing it again would only grow it
             tags.append(f'<script type="application/octet-stream" id="{i}">{base64.b64encode(data).decode()}</script>')
         else:
-            lazy = " data-lazy" if f.startswith(("gs/", "kr/")) else ""   # large and rarely used: unpacked only when first needed
+            lazy = " data-lazy" if (f.startswith(("gs/", "kr/", "img/", "ocr/")) or f == "pptxgen.bundle.js") else ""   # unpacked only when first needed
             tags.append(f'<script type="application/octet-stream" id="{i}" data-gz{lazy}>{base64.b64encode(gz(data)).decode()}</script>')
     return "\n".join(tags)
 
@@ -95,6 +95,7 @@ const unpack = async el => {
   const u = new Uint8Array(await new Response(stream).arrayBuffer()); libRaw.set(el.id.slice(4), u); el.textContent = ""; return u;
 };
 const lazyBytes = async id => libRaw.get(id) ?? (el => el && unpack(el))(document.getElementById("lib:" + id));
+const lazyLib = async id => { const u = await lazyBytes(id.replace(/^lib:/, "")); return u && URL.createObjectURL(new Blob([u], { type: "text/javascript" })); };
 const packed = [...document.querySelectorAll("script[data-gz]")];
 if (packed.length) {
   if (typeof DecompressionStream !== "function") { document.body.textContent = "This browser is too old to run this page. Update it and try again."; throw new Error("no DecompressionStream"); }
@@ -106,11 +107,31 @@ pdfjsLib.GlobalWorkerOptions.workerSrc = embeddedLib("worker");
 const PDFJS_EXTRA = { wasmUrl: "embedded/", useWorkerFetch: false, BinaryDataFactory: class { async fetch({ filename }) { const u = embeddedBytes("wasm/" + filename); if (!u) throw new Error("not bundled: " + filename); return u; } } };
 '''
 
-# The PDF/A engine is a prebuilt binary; the build stops if it is not exactly the reviewed release
-# (@okathira/ghostpdl-wasm 1.1.0, Ghostscript 10.06.0). Change these only together with THIRD-PARTY-NOTICES.md.
+# Every vendored library and binary is pinned by SHA-256 so builds fail if any vendor file changes unexpectedly.
+# Update these only together with THIRD-PARTY-NOTICES.md.
 PINNED = {
+    "pdf-lib.min.js": "0f9a5cad07941f0826586c94e089d89b918c46e5c17cf2d5a3c6f666e3bc694f",
+    "jszip.min.js": "acc7e41455a80765b5fd9c7ee1b8078a6d160bbbca455aeae854de65c947d59e",
+    "pdf.min.js": "9fab0c910bf1484835c5c2aeb68f7eb3dfce7f9eb435a004526c5af86d70890c",
+    "pdf.worker.min.js": "bc0d1b88ea0b66196b1d36a58ac243c6d92adfe725624e2a9fdd381bdf8ef434",
+    "pptxgen.bundle.js": "4fb9eac5cfefb213e2d8743c2b7151025f31bfb3f834c73c12062916daa0f3f8",
+    "wasm/jbig2.wasm": "e6bee67724a7b5436fe8162638e3708cfc8d52b6342db69a49715e30ff27cfdc",
+    "wasm/openjpeg.wasm": "004a0e62db930ba9ff2a22212f4554d0bb57a0635a8287caf70f98117cee14ba",
+    "wasm/qcms_bg.wasm": "663d86126d5f5fcb1c61490f94353e2a8375660b8c5498ab3ebab5a34b08800e",
+    "img/imgdec.min.js": "2bf1c3a85c672b9e76d8716bfcd12b1ed9e580542560e93327a385a5dda5a424",
+    "img/libheif.js": "376c0bb483c23ac458cd22d718074693748ea75eddc3e4929353d4153e365a2e",
+    "img/libheif.wasm": "184d3d20f8323877f13e9f5254f9c6a0ce272c9a3a2f823b0b2bcd2ee9f73f80",
     "gs/gs.js": "5e7e3b3dfc7afc5e60de8dd6dab66145c75afb74f7d671f711f390b3bb69c6d0",
     "gs/gs.wasm": "e8aaf3af75da65fe0af8d49b30fa717e4ff13eedbbdc0cdd5700f54fb8f667e6",
+    "kr/fontkit.umd.min.js": "d8df561b9fba98e24f2e5130e40948809281bbbc55a20c412359f1a0a5eb35a6",
+    "kr/NotoSansKR-Regular.ttf": "fafe0eae0060f6cce43641878845ccab90f53ab74aef16619e4d077fa1b841e0",
+    "kr/NotoSansKR-Bold.ttf": "b60b7ff2350b7460c5fc9ba08bdd108ca49d73a228fdaf5a31f846eee0fd58fa",
+    "ocr/tesseract.min.js": "000c27d9cd0def655f77b36c72a389c0ab13793aa31cb4d7aab56d09c0afbc7e",
+    "ocr/worker.min.js": "576b7df7e3393e137e51849357c9adb53fe7ac1bb69bfa06cf3d61520f182c6d",
+    "ocr/tesseract-core-simd-lstm.wasm.js": "c58b46a4c796c0b8afccf77591d5b875b6896b45d402bbce8caa6f5362447b38",
+    "ocr/eng.traineddata.gz": "d477f0dd1dbd2297eb09564411dddd5a5cbba3533dc238469d72cde4923b8829",
+    "ocr/fra.traineddata.gz": "f7b7a7f0e989351f35dd63d4570f2fe4590a93a07bced7fcb185111a863a6d66",
+    "qr/qrcode.js": "18ae399f81182bc9de916e9c77b195df20cc58d6f2d55a62b085a299f1bf1780",
 }
 for f, digest in PINNED.items():
     check(hashlib.sha256((vendor / f).read_bytes()).hexdigest() == digest, f"vendor/{f} is not the pinned build (see PINNED in build.py)")

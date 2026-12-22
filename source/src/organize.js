@@ -150,6 +150,8 @@ async function pump() {
       const cv = document.createElement("canvas"); cv.width = Math.ceil(vp.width); cv.height = Math.ceil(vp.height);
       await pg.render({ canvas: cv, canvasContext: cv.getContext("2d"), viewport: vp }).promise;
       const blob = await new Promise(r => cv.toBlob(r, "image/jpeg", .86));
+      cv.width = cv.height = 0;
+      if (!blob) throw new Error("thumbnail encode failed");
       url = URL.createObjectURL(blob);
       const d = dims.get(k);
       const changed = !d || Math.abs(d.w / d.h - v1.width / v1.height) > .01;

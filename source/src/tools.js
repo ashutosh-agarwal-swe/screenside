@@ -116,7 +116,7 @@ tool({ id: "compress", name: "Compress PDF", cat: "conv", icon: "compress", desc
     const out = []; let before = 0, after = 0;
     for (const f of files) {
       let data;
-      if (o.level === "max") data = await rasterize(await openJs(f.bytes), { dpi: 110, quality: 0.6, progress });
+      if (o.level === "max") data = await withJs(f.bytes, js => rasterize(js, { dpi: 110, quality: 0.6, progress }));
       else { const doc = await freshDoc(f); await recompressImages(doc, o.level === "strong" ? { quality: 0.5, maxSide: 1300, progress } : { quality: 0.72, maxSide: 2200, progress }); data = await doc.save({ useObjectStreams: true }); }
       const kept = data.length >= f.size; if (kept) data = f.bytes;
       before += f.size; after += data.length;
@@ -129,34 +129,40 @@ tool({ id: "compress", name: "Compress PDF", cat: "conv", icon: "compress", desc
 const NO_TEXT_MSG = "No text was found. This PDF is probably a scan, which holds pictures of pages instead of text" + (PUBLIC_BUILD ? ": run Make a Scan Searchable on it first." : ": run PDF OCR on it first.");
 const optDpi = { id: "dpi", label: "Resolution", type: "select", default: "150", choices: [["72", "72 dpi, screen"], ["110", "110 dpi"], ["150", "150 dpi, good"], ["220", "220 dpi"], ["300", "300 dpi, print"]] };
 function pdfToImages(ext, type, q) {
-  return async ({ files: [f], opts: o, progress }) => {
-    const js = await openJs(f.bytes), idx = parseRanges(o.pages, js.numPages), out = [];
+  return ({ files: [f], opts: o, progress }) => withJs(f.bytes, async js => {
+    const idx = parseRanges(o.pages, js.numPages), out = [];
     for (const i of idx) {
       progress(`Rendering page ${i + 1}…`);
       const { cv } = await renderPage(js, i + 1, { scale: +o.dpi / 72 });
       out.push(one(f, `-${String(i + 1).padStart(String(js.numPages).length, "0")}`, await canvasBlob(cv, type, q), ext)); cv.width = cv.height = 0;
     }
     return { files: out, note: `Made ${out.length} image${out.length === 1 ? "" : "s"}` };
-  };
+  });
 }
 tool({ id: "pdf-to-jpg", name: "PDF to JPG", cat: "conv", icon: "image", desc: "Save each page as a JPG picture.", accept: ["pdf"], verb: "Convert to JPG", options: [optDpi, optPages()], run: pdfToImages("jpg", "image/jpeg", 0.9) });
 tool({ id: "pdf-to-png", name: "PDF to PNG", cat: "conv", icon: "image", desc: "Save each page as a lossless PNG picture.", accept: ["pdf"], verb: "Convert to PNG", options: [optDpi, optPages()], run: pdfToImages("png", "image/png") });
 tool({ id: "pdf-to-word", name: "PDF to Word", cat: "conv", icon: "file", desc: "Pull the text into an editable .docx file.", note: "Carries text, paragraphs and heading sizes. Pictures, columns and exact layout are not rebuilt, and scanned pages have no text to pull.",
   accept: ["pdf"], verb: "Convert to Word",
   async run({ files: [f], progress }) {
-    const js = await openJs(f.bytes), paras = [];
-    for (let i = 1; i <= js.numPages; i++) {
-      progress(`Reading page ${i} of ${js.numPages}…`);
-      paragraphs((await pageLines(js, i)).lines).forEach((p, k) => paras.push({ text: p.text, size: Math.max(8, Math.min(28, Math.round(p.size))), bold: p.head, breakBefore: i > 1 && k === 0 }));
-    }
+    const paras = await withJs(f.bytes, async js => {
+      const out = [];
+      for (let i = 1; i <= js.numPages; i++) {
+        progress(`Reading page ${i} of ${js.numPages}…`);
+        paragraphs((await pageLines(js, i)).lines).forEach((p, k) => out.push({ text: p.text, size: Math.max(8, Math.min(28, Math.round(p.size))), bold: p.head, breakBefore: i > 1 && k === 0 }));
+      }
+      return out;
+    });
     if (!paras.length) throw new Error(NO_TEXT_MSG);
     return [one(f, "", await makeDocx(paras), "docx")];
   } });
 tool({ id: "pdf-to-excel", name: "PDF to Excel", cat: "conv", icon: "table", desc: "Rebuild tables as an .xlsx workbook, one sheet per page.", note: "Columns are found from where text lines up, so clean tables convert well and free-form pages convert poorly.",
   accept: ["pdf"], verb: "Convert to Excel",
   async run({ files: [f], progress }) {
-    const js = await openJs(f.bytes), sheets = [], empty = [];
-    for (let i = 1; i <= js.numPages; i++) { progress(`Reading page ${i} of ${js.numPages}…`); const rows = linesToRows((await pageLines(js, i)).lines); if (!rows.length) empty.push(i); sheets.push({ name: `Page ${i}`, rows }); }
+    const { sheets, empty } = await withJs(f.bytes, async js => {
+      const sheets = [], empty = [];
+      for (let i = 1; i <= js.numPages; i++) { progress(`Reading page ${i} of ${js.numPages}…`); const rows = linesToRows((await pageLines(js, i)).lines); if (!rows.length) empty.push(i); sheets.push({ name: `Page ${i}`, rows }); }
+      return { sheets, empty };
+    });
     if (empty.length === sheets.length) throw new Error(NO_TEXT_MSG);
     /* a page with no text still gets its sheet, so sheet N is always page N */
     return { files: [one(f, "", await makeXlsx(sheets), "xlsx")], warn: empty.length > 0, note: empty.length ? `Done. ${empty.length === 1 ? "Page" : "Pages"} ${empty.join(", ")} had no text to read (scans or pictures), so ${empty.length === 1 ? "its sheet is" : "their sheets are"} empty.` : undefined };
@@ -165,19 +171,21 @@ tool({ id: "pdf-to-ppt", name: "PDF to PPT", cat: "conv", icon: "slides", desc: 
   accept: ["pdf"], verb: "Convert to PowerPoint",
   async run({ files: [f], progress }) {
     await loadScript("./vendor/pptxgen.bundle.js");
-    const js = await openJs(f.bytes), pp = new window.PptxGenJS(); let SW, SH;
-    for (let i = 1; i <= js.numPages; i++) {
-      progress(`Rendering page ${i} of ${js.numPages}…`);
-      const { cv, w, h: ph } = await renderPage(js, i, { scale: 150 / 72 });
-      if (i === 1) { SW = w / 72; SH = ph / 72; pp.defineLayout({ name: "PDF", width: SW, height: SH }); pp.layout = "PDF"; }
-      const k = Math.min(SW / w, SH / ph), iw = w * k, ih = ph * k;
-      pp.addSlide().addImage({ data: cv.toDataURL("image/jpeg", 0.88).slice(5), x: (SW - iw) / 2, y: (SH - ih) / 2, w: iw, h: ih }); cv.width = cv.height = 0;
-    }
+    const pp = new window.PptxGenJS(); let SW, SH;
+    await withJs(f.bytes, async js => {
+      for (let i = 1; i <= js.numPages; i++) {
+        progress(`Rendering page ${i} of ${js.numPages}…`);
+        const { cv, w, h: ph } = await renderPage(js, i, { scale: 150 / 72 });
+        if (i === 1) { SW = w / 72; SH = ph / 72; pp.defineLayout({ name: "PDF", width: SW, height: SH }); pp.layout = "PDF"; }
+        const k = Math.min(SW / w, SH / ph), iw = w * k, ih = ph * k;
+        pp.addSlide().addImage({ data: cv.toDataURL("image/jpeg", 0.88).slice(5), x: (SW - iw) / 2, y: (SH - ih) / 2, w: iw, h: ih }); cv.width = cv.height = 0;
+      }
+    });
     return [one(f, "", await pp.write({ outputType: "arraybuffer" }), "pptx")];
   } });
 tool({ id: "pdf-to-text", name: "PDF to Text", cat: "conv", icon: "text", desc: "Pull all the text into a plain .txt file.", accept: ["pdf"], verb: "Extract text",
   async run({ files: [f], progress }) {
-    const { text } = await pdfText(await openJs(f.bytes), { progress });
+    const { text } = await withJs(f.bytes, js => pdfText(js, { progress }));
     if (!text.replace(/\[Page \d+\]/g, "").trim()) throw new Error(NO_TEXT_MSG);
     return { files: [one(f, "", text, "txt")], text };
   } });
@@ -377,21 +385,26 @@ const PERMS = [["print", "Printing", 4 | 2048], ["copy", "Copying text and pictu
 /* the file is rewritten without its encryption, so text stays selectable; Ghostscript is the fallback for files the built-in reader cannot handle, but it flattens fillable fields */
 async function decryptPdf(bytes, pw, progress) {
   progress?.("Opening the protected file…");
-  const js = await openJs(bytes, pw || undefined), pages = js.numPages;
-  try {
-    const out = await decryptStd(bytes, pw || ""), check = await openJs(out);
-    await (await check.getPage(1)).getTextContent();
-    const doc = await loadDoc(out);
-    if (check.numPages === pages && doc.getPageCount() === pages) return doc;
-  } catch (e) { console.warn(e); }
-  const r = await ghostscript(["-sDEVICE=pdfwrite", "-dNOPAUSE", "-dBATCH", "-dSAFER", "-dAutoRotatePages=/None", `-sPDFPassword=${pw}`, "-sOutputFile=/out.pdf", "/in.pdf"],
-    { "/in.pdf": bytes.slice() }, n => progress?.(`Opening page ${n}…`));
-  /* Ghostscript exits with 0 even when it could not decrypt, so check its log and the page count too */
-  let doc = null;
-  if (r.rc === 0 && r.out?.length && !r.log.some(l => /Password did not work|Cannot decrypt|Couldn't initialise/i.test(l))) try { doc = await loadDoc(r.out); } catch {}
-  if (!doc || doc.getPageCount() !== pages) { console.warn(r.log.join("\n")); throw new Error("This protected PDF could not be rewritten without its encryption."); }
-  doc.formsLost = Object.keys((await js.getFieldObjects()) || {}).length > 0;
-  return doc;
+  return await withJs(bytes, pw || undefined, async js => {
+    const pages = js.numPages;
+    try {
+      const out = await decryptStd(bytes, pw || "");
+      const ok = await withJs(out, async check => {
+        await (await check.getPage(1)).getTextContent();
+        return check.numPages === pages;
+      });
+      const doc = await loadDoc(out);
+      if (ok && doc.getPageCount() === pages) return doc;
+    } catch (e) { console.warn(e); }
+    const r = await ghostscript(["-sDEVICE=pdfwrite", "-dNOPAUSE", "-dBATCH", "-dSAFER", "-dAutoRotatePages=/None", `-sPDFPassword=${pw}`, "-sOutputFile=/out.pdf", "/in.pdf"],
+      { "/in.pdf": bytes.slice() }, n => progress?.(`Opening page ${n}…`));
+    /* Ghostscript exits with 0 even when it could not decrypt, so check its log and the page count too */
+    let doc = null;
+    if (r.rc === 0 && r.out?.length && !r.log.some(l => /Password did not work|Cannot decrypt|Couldn't initialise/i.test(l))) try { doc = await loadDoc(r.out); } catch {}
+    if (!doc || doc.getPageCount() !== pages) { console.warn(r.log.join("\n")); throw new Error("This protected PDF could not be rewritten without its encryption."); }
+    doc.formsLost = Object.keys((await js.getFieldObjects()) || {}).length > 0;
+    return doc;
+  });
 }
 tool({ id: "change-password", name: "Change PDF Password", cat: "sec", icon: "lock", desc: "Replace the password of a protected PDF with a new one.", note: "You must know the current password. The file is rewritten and encrypted again with AES-256. Pick a long password: nobody, including this tool, can recover the file if it is lost.", accept: ["pdf"], allowLocked: true, verb: "Change password",
   options: [{ id: "old", label: "Current password", type: "password", default: "" }, { id: "pw", label: "New password", type: "password", default: "", hint: PW_HINT }, { id: "pw2", label: "Repeat new password", type: "password", default: "" }],
@@ -421,15 +434,16 @@ tool({ id: "unlock", name: "Unlock PDF", cat: "sec", icon: "unlock", desc: "Remo
   options: [{ id: "pw", label: "Password", type: "password", default: "", hint: "Leave empty if the file opens without one and only blocks printing or copying." }],
   async run({ files: [f], opts: o, progress }) {
     if (!f.locked) throw new Error("This PDF is not password-protected. There is nothing to unlock.");
-    const js = await openJs(f.bytes, o.pw || undefined);
-    try { const doc = await decryptPdf(f.bytes, o.pw || "", progress); return { files: [one(f, "-unlocked", await doc.save())], note: doc.formsLost ? "Unlocked copy made, but its fillable fields are now part of the page" : "Unlocked copy made", warn: doc.formsLost || undefined }; }
-    catch (e) { console.warn(e); }
-    return { files: [one(f, "-unlocked", await rasterize(js, { dpi: 170, quality: 0.86, progress }))], note: "Unlocked copy made from pictures of each page, so its text cannot be selected", warn: true };
+    return await withJs(f.bytes, o.pw || undefined, async js => {
+      try { const doc = await decryptPdf(f.bytes, o.pw || "", progress); return { files: [one(f, "-unlocked", await doc.save())], note: doc.formsLost ? "Unlocked copy made, but its fillable fields are now part of the page" : "Unlocked copy made", warn: doc.formsLost || undefined }; }
+      catch (e) { console.warn(e); }
+      return { files: [one(f, "-unlocked", await rasterize(js, { dpi: 170, quality: 0.86, progress }))], note: "Unlocked copy made from pictures of each page, so its text cannot be selected", warn: true };
+    });
   } });
 tool({ id: "flatten", name: "Flatten PDF", cat: "sec", icon: "layers", desc: "Lock form answers into the page so they can no longer be edited.", accept: ["pdf"], verb: "Flatten",
   options: [{ id: "all", label: "Flatten everything: turn each page into one picture", type: "check", default: false, wide: true, hint: "Stops all editing and copying of text, at the cost of selectable text." }],
   async run({ files: [f], opts: o, progress }) {
-    if (o.all) return { files: [one(f, "-flattened", await rasterize(await openJs(f.bytes), { dpi: 170, quality: 0.86, progress }))], note: "Every page is now a picture" };
+    if (o.all) return { files: [one(f, "-flattened", await withJs(f.bytes, js => rasterize(js, { dpi: 170, quality: 0.86, progress })))], note: "Every page is now a picture" };
     const doc = await freshDoc(f), form = doc.getForm(), n = form.getFields().length;
     if (!n) throw new Error("This PDF has no form fields to flatten. Tick the box to flatten whole pages instead.");
     await flattenForm(doc);
