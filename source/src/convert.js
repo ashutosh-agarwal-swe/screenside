@@ -510,13 +510,16 @@ async function pptxBlocks(zip, o = {}, R = convReport()) {
 }
 async function epubBlocks(zip) {
   const cont = await zip.file("META-INF/container.xml")?.async("string"); if (!cont) throw new Error("This does not look like an EPUB file.");
-  const opfPath = xmlDoc(cont).getElementsByTagName("rootfile")[0]?.getAttribute("full-path"), opf = xmlDoc(await zip.file(opfPath).async("string"));
+  const opfPath = xmlDoc(cont).getElementsByTagName("rootfile")[0]?.getAttribute("full-path");
+  const opfFile = opfPath && zip.file(opfPath); if (!opfFile) throw new Error("This EPUB file is missing its package manifest.");
+  const opf = xmlDoc(await opfFile.async("string"));
   const dir = opfPath.includes("/") ? opfPath.slice(0, opfPath.lastIndexOf("/") + 1) : "", items = {};
   for (const it of opf.getElementsByTagName("item")) items[it.getAttribute("id")] = it.getAttribute("href");
   const out = [];
   for (const ref of opf.getElementsByTagName("itemref")) {
     const href = items[ref.getAttribute("idref")]; if (!href) continue;
-    const f = zip.file(dir + decodeURIComponent(href.split("#")[0])); if (!f) continue;
+    let rel; try { rel = decodeURIComponent(href.split("#")[0]); } catch { throw new Error("This EPUB file has a damaged chapter link."); }
+    const f = zip.file(dir + rel); if (!f) continue;
     const d = new DOMParser().parseFromString(await f.async("string"), "text/html"), bl = domToBlocks(d.body);
     if (bl.length) { if (out.length) out.push({ type: "break" }); out.push(...bl); }
   }

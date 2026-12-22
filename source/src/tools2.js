@@ -79,12 +79,13 @@ tool({ id: "fit-size", name: "Fit PDF to a File Limit", cat: "conv", icon: "comp
         if (best.length <= target) break;
       }
       if (best.length > target && o.raster) {
-        const js = await openJs(base);
-        for (const [dpi, quality] of FIT_RASTER) {
-          const data = await rasterize(js, { dpi, quality, progress: m => progress(`Turning pages into pictures at ${dpi} dpi. ${m}`) });
-          if (data.length < best.length) { best = data; how = `Pages were turned into pictures at ${dpi} dpi; text can no longer be selected`; }
-          if (best.length <= target) break;
-        }
+        await withJs(base, async js => {
+          for (const [dpi, quality] of FIT_RASTER) {
+            const data = await rasterize(js, { dpi, quality, progress: m => progress(`Turning pages into pictures at ${dpi} dpi. ${m}`) });
+            if (data.length < best.length) { best = data; how = `Pages were turned into pictures at ${dpi} dpi; text can no longer be selected`; }
+            if (best.length <= target) break;
+          }
+        });
       }
     }
     const name = files.length === 1 ? `${baseName(files[0].name)}-fit.pdf` : "combined-fit.pdf", fits = best.length <= target;

@@ -380,11 +380,12 @@ const csvField = (v, d, safe) => { let s = v == null ? "" : typeof v === "object
    with the characters YAML would read as line breaks or forbids written as escapes */
 const yamlStr = s => /^[A-Za-z_][\w .\/-]*$/.test(s) && !/\s$/.test(s) && !/^(true|false|yes|no|on|off|y|n|null)$/i.test(s) ? s
   : JSON.stringify(s).replace(/[\u007f-\u009f\u2028\u2029\ufeff]/g, c => "\\u" + c.charCodeAt(0).toString(16).padStart(4, "0"));
-function toYaml(v, ind = "") {
+function toYaml(v, ind = "", depth = 0) {
+  if (depth > 128) throw new Error("This JSON is nested too deeply to convert.");
   if (v === null) return "null"; if (v instanceof RawNum) return v.s; if (typeof v !== "object") return typeof v === "string" ? yamlStr(v) : String(v);
-  if (Array.isArray(v)) return v.length ? v.map(x => `${ind}- ${x && typeof x === "object" && !(x instanceof RawNum) && Object.keys(x).length ? toYaml(x, ind + "  ").trimStart() : toYaml(x, ind + "  ")}`).join("\n") : "[]";
+  if (Array.isArray(v)) return v.length ? v.map(x => `${ind}- ${x && typeof x === "object" && !(x instanceof RawNum) && Object.keys(x).length ? toYaml(x, ind + "  ", depth + 1).trimStart() : toYaml(x, ind + "  ", depth + 1)}`).join("\n") : "[]";
   const ks = Object.keys(v); if (!ks.length) return "{}";
-  return ks.map(k => { const x = v[k], key = yamlStr(k); return x && typeof x === "object" && !(x instanceof RawNum) && Object.keys(x).length ? `${ind}${key}:\n${toYaml(x, ind + "  ")}` : `${ind}${key}: ${toYaml(x, ind + "  ")}`; }).join("\n");
+  return ks.map(k => { const x = v[k], key = yamlStr(k); return x && typeof x === "object" && !(x instanceof RawNum) && Object.keys(x).length ? `${ind}${key}:\n${toYaml(x, ind + "  ", depth + 1)}` : `${ind}${key}: ${toYaml(x, ind + "  ", depth + 1)}`; }).join("\n");
 }
 const xmlEsc = s => String(s).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
 /* reversible, as in .NET's XmlConvert.EncodeName: a character a name cannot hold becomes _xHHHH_, and so does an "_" that would
@@ -399,9 +400,10 @@ const xmlName = k => {
   }
   return out;
 };
-function toXml(v, name, ind = "") {
-  if (Array.isArray(v)) return v.length ? v.map(x => toXml(x, name, ind)).join("\n") : `${ind}<${name} type="array"/>`;
-  if (v && typeof v === "object" && !(v instanceof RawNum)) { const ks = Object.keys(v); return ks.length ? `${ind}<${name}>\n${ks.map(k => toXml(v[k], xmlName(k), ind + "  ")).join("\n")}\n${ind}</${name}>` : `${ind}<${name}/>`; }
+function toXml(v, name, ind = "", depth = 0) {
+  if (depth > 128) throw new Error("This JSON is nested too deeply to convert.");
+  if (Array.isArray(v)) return v.length ? v.map(x => toXml(x, name, ind, depth + 1)).join("\n") : `${ind}<${name} type="array"/>`;
+  if (v && typeof v === "object" && !(v instanceof RawNum)) { const ks = Object.keys(v); return ks.length ? `${ind}<${name}>\n${ks.map(k => toXml(v[k], xmlName(k), ind + "  ", depth + 1)).join("\n")}\n${ind}</${name}>` : `${ind}<${name}/>`; }
   return v == null ? `${ind}<${name}/>` : `${ind}<${name}>${xmlEsc(v)}</${name}>`;
 }
 const toRows = v => { const arr = Array.isArray(v) ? v : [v]; if (arr.every(r => Array.isArray(r))) return { rows: arr, head: false }; const rec = r => r && typeof r === "object" && !(r instanceof RawNum), keys = [...new Set(arr.flatMap(r => rec(r) ? Object.keys(r) : ["value"]))]; return { rows: [keys, ...arr.map(r => keys.map(k => rec(r) ? (Object.hasOwn(r, k) ? r[k] : null) : k === "value" ? r : null))], head: true }; };
@@ -474,7 +476,7 @@ textTool({ id: "url", name: "URL Encoder and Parser", cat: "dev", icon: "swap", 
 textTool({ id: "html-entities", name: "HTML Entities", cat: "dev", icon: "text", keys: "escape unescape encode decode &amp;",
   desc: "Escape text for HTML (&amp;, &lt; …) or turn entities back into characters.",
   options: [{ id: "dir", label: "Direction", type: "select", default: "enc", choices: [["enc", "Escape"], ["dec", "Unescape"]] }, { id: "all", label: "Also escape every non-ASCII character", type: "check", default: false, show: o => o.dir === "enc" }],
-  fn: ({ in: s }, o) => { if (o.dir === "dec") { const t = document.createElement("textarea"); t.innerHTML = s; return t.value; } const e = esc(s); return o.all ? [...e].map(c => c.codePointAt(0) > 126 ? `&#${c.codePointAt(0)};` : c).join("") : e; } });
+  fn: ({ in: s }, o) => { if (o.dir === "dec") return new DOMParser().parseFromString(`<textarea>\n${s.replace(/</g, "&lt;")}</textarea>`, "text/html").querySelector("textarea")?.value ?? ""; const e = esc(s); return o.all ? [...e].map(c => c.codePointAt(0) > 126 ? `&#${c.codePointAt(0)};` : c).join("") : e; } });
 
 function md5(bytes) {
   const K = Array.from({ length: 64 }, (_, i) => Math.floor(Math.abs(Math.sin(i + 1)) * 2 ** 32) >>> 0), S = [7, 12, 17, 22, 5, 9, 14, 20, 4, 11, 16, 23, 6, 10, 15, 21];

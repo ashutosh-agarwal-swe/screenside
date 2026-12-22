@@ -181,14 +181,16 @@ tool({ id: "grayscale", name: "Grayscale PDF", cat: "conv", icon: "drop",
   accept: ["pdf"], verb: "Convert to greyscale",
   options: [optDpi, optPages()],
   async run({ files: [f], opts: o, progress }) {
-    const js = await openJs(f.bytes), idx = parseRanges(o.pages, f.pages), out = await PDFDocument.create();
-    for (const i of idx) {
-      progress(`Rendering page ${i + 1}…`);
-      const { cv, w, h: ph } = await renderPage(js, i + 1, { scale: +o.dpi / 72 });
-      const img = await out.embedJpg(await canvasBytes(lumaCanvas(cv), "image/jpeg", 0.85));
-      out.addPage([w, ph]).drawImage(img, { x: 0, y: 0, width: w, height: ph });
-      cv.width = cv.height = 0;
-    }
+    const idx = parseRanges(o.pages, f.pages), out = await PDFDocument.create();
+    await withJs(f.bytes, async js => {
+      for (const i of idx) {
+        progress(`Rendering page ${i + 1}…`);
+        const { cv, w, h: ph } = await renderPage(js, i + 1, { scale: +o.dpi / 72 });
+        const img = await out.embedJpg(await canvasBytes(lumaCanvas(cv), "image/jpeg", 0.85));
+        out.addPage([w, ph]).drawImage(img, { x: 0, y: 0, width: w, height: ph });
+        cv.width = cv.height = 0;
+      }
+    });
     return { files: [one(f, "-gray", await out.save())], note: `Greyscaled ${idx.length} page${idx.length === 1 ? "" : "s"}. Each is now a picture: text can no longer be selected or searched` };
   } });
 
@@ -276,21 +278,23 @@ tool({ id: "deskew", name: "Straighten a Scan", cat: "conv", icon: "rotL",
   accept: ["pdf"], verb: "Straighten pages",
   options: [optDpi, optPages()],
   async run({ files: [f], opts: o, progress }) {
-    const js = await openJs(f.bytes), idx = parseRanges(o.pages, f.pages), out = await PDFDocument.create(), fixed = [];
-    for (const i of idx) {
-      progress(`Measuring page ${i + 1}…`);
-      let { cv, w, h: ph } = await renderPage(js, i + 1, { scale: +o.dpi / 72 });
-      const deg = await skewAngle(cv); if (deg) fixed.push([i + 1, deg]);
-      if (deg) {
-        const rc = document.createElement("canvas"); rc.width = cv.width; rc.height = cv.height;
-        const c = rc.getContext("2d"); c.fillStyle = "#ffffff"; c.fillRect(0, 0, rc.width, rc.height);
-        c.translate(rc.width / 2, rc.height / 2); c.rotate(deg * Math.PI / 180); c.drawImage(cv, -cv.width / 2, -cv.height / 2);
-        cv.width = cv.height = 0; cv = rc;
+    const idx = parseRanges(o.pages, f.pages), out = await PDFDocument.create(), fixed = [];
+    await withJs(f.bytes, async js => {
+      for (const i of idx) {
+        progress(`Measuring page ${i + 1}…`);
+        let { cv, w, h: ph } = await renderPage(js, i + 1, { scale: +o.dpi / 72 });
+        const deg = await skewAngle(cv); if (deg) fixed.push([i + 1, deg]);
+        if (deg) {
+          const rc = document.createElement("canvas"); rc.width = cv.width; rc.height = cv.height;
+          const c = rc.getContext("2d"); c.fillStyle = "#ffffff"; c.fillRect(0, 0, rc.width, rc.height);
+          c.translate(rc.width / 2, rc.height / 2); c.rotate(deg * Math.PI / 180); c.drawImage(cv, -cv.width / 2, -cv.height / 2);
+          cv.width = cv.height = 0; cv = rc;
+        }
+        const img = await out.embedJpg(await canvasBytes(cv, "image/jpeg", 0.85));
+        out.addPage([w, ph]).drawImage(img, { x: 0, y: 0, width: w, height: ph });
+        cv.width = cv.height = 0;
       }
-      const img = await out.embedJpg(await canvasBytes(cv, "image/jpeg", 0.85));
-      out.addPage([w, ph]).drawImage(img, { x: 0, y: 0, width: w, height: ph });
-      cv.width = cv.height = 0;
-    }
+    });
     const list = fixed.length <= 8 ? fixed.map(([p, d]) => `p${p} by ${Math.abs(d).toFixed(2)}°${d > 0 ? " right" : " left"}`).join(", ") : `${fixed.length} pages`;
     return { files: [one(f, "-straightened", await out.save())], note: fixed.length ? `Straightened ${list}` : "No tilt found — pages already look straight" };
   } });

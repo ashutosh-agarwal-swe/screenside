@@ -220,6 +220,7 @@ tool({ id: "compare", name: "Compare PDFs", cat: "edit", icon: "cmp", keys: "dif
   async run({ files, opts: o, progress }) {
     if (files.length !== 2) throw new Error("Keep exactly two files: the original first and the changed version second.");
     const [FA, FB] = files, side = [], hunksOut = [];
+    try {
     for (const [s, f] of [FA, FB].entries()) {
       const js = await openJs(f.bytes), pages = [];
       for (let n = 1; n <= js.numPages; n++) { progress(`Reading ${s ? "the changed file" : "the original"}: page ${n} of ${js.numPages}…`); pages.push(await pageWords(js, n)); }
@@ -300,4 +301,5 @@ tool({ id: "compare", name: "Compare PDFs", cat: "edit", icon: "cmp", keys: "dif
     const name = `${baseName(FA.name)}-vs-${baseName(FB.name)}-comparison.pdf`;
     return { files: [{ name, data: await out.save() }], warn: false, text: none ? "No differences found." : hunksOut.join("\n"),
       note: none ? "No differences found" : `${hunks.length} text change${hunks.length === 1 ? "" : "s"}` + (o.visual ? ` and ${lookPages} page${lookPages === 1 ? "" : "s"} with other visual differences` : "") };
+    } finally { for (const S of side) S.js?.destroy?.(); }
   } });
