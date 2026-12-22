@@ -63,6 +63,9 @@ test("/about/ lists all three products with strict CSP", () => {
   assert.ok(about.includes("Screenside Campus"));
   assert.ok(about.includes("https://joinscreenside.com"));
   assert.ok(about.includes("Draftboard"));
+  assert.ok(about.includes("https://draftboard.screenside.ca"));
+  assert.ok(about.includes("https://github.com/ashutosh-agarwal-swe/draftboard"));
+  assert.ok(!about.includes("Launching at draftboard.screenside.ca"));
   assert.ok(about.includes("connect-src 'none'"));
   assert.ok(about.includes("script-src 'none'"));
 });
