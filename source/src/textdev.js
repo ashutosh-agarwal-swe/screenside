@@ -476,7 +476,7 @@ textTool({ id: "url", name: "URL Encoder and Parser", cat: "dev", icon: "swap", 
 textTool({ id: "html-entities", name: "HTML Entities", cat: "dev", icon: "text", keys: "escape unescape encode decode &amp;",
   desc: "Escape text for HTML (&amp;, &lt; …) or turn entities back into characters.",
   options: [{ id: "dir", label: "Direction", type: "select", default: "enc", choices: [["enc", "Escape"], ["dec", "Unescape"]] }, { id: "all", label: "Also escape every non-ASCII character", type: "check", default: false, show: o => o.dir === "enc" }],
-  fn: ({ in: s }, o) => { if (o.dir === "dec") return new DOMParser().parseFromString(`<textarea>${s}</textarea>`, "text/html").querySelector("textarea")?.value ?? ""; const e = esc(s); return o.all ? [...e].map(c => c.codePointAt(0) > 126 ? `&#${c.codePointAt(0)};` : c).join("") : e; } });
+  fn: ({ in: s }, o) => { if (o.dir === "dec") return new DOMParser().parseFromString(`<textarea>\n${s.replace(/</g, "&lt;")}</textarea>`, "text/html").querySelector("textarea")?.value ?? ""; const e = esc(s); return o.all ? [...e].map(c => c.codePointAt(0) > 126 ? `&#${c.codePointAt(0)};` : c).join("") : e; } });
 
 function md5(bytes) {
   const K = Array.from({ length: 64 }, (_, i) => Math.floor(Math.abs(Math.sin(i + 1)) * 2 ** 32) >>> 0), S = [7, 12, 17, 22, 5, 9, 14, 20, 4, 11, 16, 23, 6, 10, 15, 21];
