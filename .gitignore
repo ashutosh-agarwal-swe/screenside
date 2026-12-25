@@ -2,3 +2,11 @@ __pycache__/
 *.py[cod]
 .DS_Store
 Thumbs.db
+node_modules/
+_site/
+
+# kept outside this repository: audit reports, security tests, the runbook
+/private/
+/screenside-private*
+*audit-report*
+*.zip

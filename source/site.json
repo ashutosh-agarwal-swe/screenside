@@ -1,1 +1,9 @@
-{"kofi": "https://ko-fi.com/screenside", "mail": ["founder", "joinscreenside.com"], "source": "https://github.com/ashutosh-agarwal-swe/screenside", "campus": "https://joinscreenside.com", "draftboard": "https://draftboard.screenside.ca", "draftboard_source": "https://github.com/ashutosh-agarwal-swe/draftboard"}
+{
+  "updated": "2026-12-25",
+  "kofi": "https://ko-fi.com/screenside",
+  "mail": ["founder", "joinscreenside.com"],
+  "source": "https://github.com/ashutosh-agarwal-swe/screenside",
+  "campus": "https://joinscreenside.com",
+  "draftboard": "https://draftboard.screenside.ca",
+  "draftboard_source": "https://github.com/ashutosh-agarwal-swe/draftboard"
+}

@@ -1,0 +1,197 @@
+<!DOCTYPE html>
+<html lang="en-CA">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Privacy policy | Screenside</title>
+<meta name="description" content="What Screenside collects (nothing about you or your files), what the web host records, how this is enforced, its limits, and your rights under Canadian law.">
+<meta name="referrer" content="no-referrer">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'none'; style-src 'unsafe-inline'; img-src 'self'; connect-src 'none'; font-src 'self'; media-src 'none'; object-src 'none'; frame-src 'none'; manifest-src 'none'; form-action 'none'; base-uri 'none'">
+<meta name="theme-color" content="#f5b91f" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#14235c" media="(prefers-color-scheme: dark)">
+<link rel="canonical" href="https://screenside.ca/privacy/">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="Screenside">
+<meta property="og:locale" content="en_CA">
+<meta property="og:title" content="Privacy policy | Screenside">
+<meta property="og:description" content="What Screenside collects (nothing about you or your files), what the web host records, how this is enforced, its limits, and your rights under Canadian law.">
+<meta property="og:url" content="https://screenside.ca/privacy/">
+<meta property="og:image" content="https://screenside.ca/og.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="Screenside: PDF tools that run on your side of the screen">
+<meta name="twitter:card" content="summary_large_image">
+<script type="application/ld+json">{"@context":"https://schema.org","@graph":[{"@type":"Organization","@id":"https://screenside.ca/#organization","name":"Screenside","legalName":"Screenside Signals","url":"https://screenside.ca/","logo":"https://screenside.ca/icon-512.png","email":"founder@joinscreenside.com","address":{"@type":"PostalAddress","addressRegion":"NB","addressCountry":"CA"},"sameAs":["https://github.com/ashutosh-agarwal-swe/screenside"]},{"@type":"WebPage","@id":"https://screenside.ca/privacy/","url":"https://screenside.ca/privacy/","name":"Privacy policy | Screenside","description":"What Screenside collects (nothing about you or your files), what the web host records, how this is enforced, its limits, and your rights under Canadian law.","inLanguage":"en-CA","dateModified":"2026-12-25","publisher":{"@id":"https://screenside.ca/#organization"}},{"@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"Screenside","item":"https://screenside.ca/"},{"@type":"ListItem","position":2,"name":"Privacy policy","item":"https://screenside.ca/privacy/"}]}]}</script>
+<link rel="icon" href="/favicon.ico" sizes="48x48">
+<link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="/apple-touch-icon.png">
+<link rel="preload" href="/fonts/text.woff2" as="font" type="font/woff2" crossorigin>
+<style>
+@font-face { font-family: "Bricolage Grotesque"; src: url(/fonts/display.woff2) format("woff2"); font-weight: 600 800; font-display: swap; }
+@font-face { font-family: "Atkinson Hyperlegible Next"; src: url(/fonts/text.woff2) format("woff2"); font-weight: 400 700; font-display: swap; }
+/* The small pages use the site's tokens and the same two-part layout as an open tool: a flat field of colour, and the reading beside it. */
+:root {
+  --desk: #eceff4; --panel: #ffffff; --ink: #0f1b45; --muted: #515b73; --line: #c3cad7;
+  --accent: #1c3291; --accent-ink: #ffffff; --accent-soft: #dce4f8; --navy: #0f1b45;
+  --field: #f5b91f; --on-field: #0f1b45; --base: #0f1b45; --on-c: #ffffff;
+  --c-org: #1c3291; --c-conv: #9c4600; --c-edit: #4b5320; --c-sec: #c8102e; --c-img: #4d576d; --c-text: #17608f; --c-dev: #2c5542;
+  --font-display: "Bricolage Grotesque", "Screenside Display Fallback", "Trebuchet MS", system-ui, sans-serif;
+  --font-body: "Atkinson Hyperlegible Next", "Screenside Text Fallback", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --edge: clamp(16px, 3.4vw, 52px);
+}
+@font-face { font-family: "Screenside Display Fallback"; src: local("Arial Bold"), local("Liberation Sans Bold"); size-adjust: 85.5%; }
+@font-face { font-family: "Screenside Text Fallback"; src: local("Arial"), local("Liberation Sans"); size-adjust: 99%; }
+@media (prefers-color-scheme: dark) {
+  :root {
+    color-scheme: dark;
+    --desk: #0b1126; --panel: #151d3a; --ink: #eceff6; --muted: #aab2c5; --line: #2b3558;
+    --accent: #f5b91f; --accent-ink: #0b1126; --accent-soft: #2b3052;
+    --field: #14235c; --on-field: #ffffff; --base: #070c1d; --on-c: #0b1126;
+    --c-org: #9fb0ff; --c-conv: #f5b91f; --c-edit: #b2bf72; --c-sec: #ff8797; --c-img: #bcc4d4; --c-text: #82c4ee; --c-dev: #8fcfaf;
+  }
+}
+* { box-sizing: border-box; }
+html, body { min-height: 100%; }
+body { margin: 0; min-height: 100vh; display: flex; flex-direction: column; background: var(--desk); color: var(--ink); font: 400 17px/1.55 var(--font-body); }
+a { color: var(--accent); }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.skip { position: absolute; left: -9999px; }
+.skip:focus { left: 12px; top: 10px; z-index: 5; background: var(--panel); color: var(--ink); padding: 8px 12px; border-radius: 6px; }
+.top { display: flex; align-items: center; gap: 18px; min-height: 60px; padding: 8px var(--edge); background: var(--field); color: var(--on-field); }
+.top :focus-visible, .side :focus-visible { outline-color: currentColor; }
+.brand { margin-right: auto; text-decoration: none; color: inherit; }
+.brand b { font: 800 27px/1 var(--font-display); letter-spacing: -.02em; }
+.top .tagline { font-size: 15px; white-space: nowrap; }
+.btn { display: inline-flex; align-items: center; height: 38px; padding: 0 14px; background: transparent; border: 1px solid var(--line); border-radius: 6px; white-space: nowrap; font-weight: 600; font-size: 15px; text-decoration: none; color: var(--ink); }
+.btn:hover { background: var(--accent-soft); border-color: var(--accent); }
+.top .btn { color: inherit; border-color: transparent; }
+.top .btn:hover { background: var(--navy); border-color: var(--navy); color: #fff; }
+.btn.primary { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); }
+.btn.primary:hover { background: var(--accent); filter: brightness(1.1); }
+main { --c: var(--field); --on: var(--on-field); flex: 1; display: grid; grid-template-columns: minmax(300px, 36%) minmax(0, 1fr); }
+main:focus { outline: none; }
+main.tool { --on: var(--on-c); }
+@media (prefers-color-scheme: dark) { main { --on: #fff; } .side { background: color-mix(in srgb, var(--c) 24%, #0b1126) !important; } main:not(.tool) .side { background: var(--field) !important; } main:not(.tool) h1 { color: #f5b91f; } main.tool { --on: #fff; } main.tool h1 { color: var(--c); } .side .btn.big { background: #f5b91f; border-color: #f5b91f; color: #0b1126; } }
+.side { background: var(--c); color: var(--on); padding: 22px clamp(18px, 2.4vw, 38px) 40px var(--edge); }
+.side-in { position: sticky; top: 22px; display: flex; flex-direction: column; align-items: flex-start; gap: 18px; }
+.side a:not(.btn) { color: inherit; font-weight: 600; }
+.crumb { font-size: 15px; text-decoration: none; }
+.crumb:hover { text-decoration: underline; }
+h1 { font: 800 clamp(38px, 5vw, 76px)/.92 var(--font-display); letter-spacing: -.034em; margin: clamp(8px, 5vh, 52px) 0 0; max-width: 100%; overflow-wrap: break-word; text-wrap: balance; }
+.desc, .lead { margin: 0; font-size: 19px; line-height: 1.42; max-width: 42ch; }
+.note { margin: 0; padding-top: 16px; border-top: 1px solid currentColor; font-size: 15.5px; line-height: 1.45; max-width: 52ch; }
+.updated { margin: 0; font-size: 15.5px; }
+.btn.big { height: 54px; padding: 0 26px; font-size: 18px; margin-top: 6px; background: var(--on); border-color: var(--on); color: var(--c); }
+.btn.big:hover { background: var(--on); filter: none; text-decoration: underline; }
+.work { padding: clamp(24px, 4vw, 56px) var(--edge) 72px clamp(20px, 4vw, 68px); display: flex; flex-direction: column; gap: 44px; min-width: 0; }
+.work h2 { font: 800 clamp(25px, 2.4vw, 34px)/1.02 var(--font-display); letter-spacing: -.024em; margin: 0 0 14px; }
+.steps { margin: 0; padding: 0; list-style: none; counter-reset: s; max-width: 66ch; }
+.steps li { counter-increment: s; display: grid; grid-template-columns: 44px 1fr; align-items: baseline; padding: 13px 0; border-top: 1px solid var(--line); }
+.steps li::before { content: counter(s); font: 800 24px/1 var(--font-display); }
+.work p { margin: 0; max-width: 66ch; }
+.student-note { color: var(--muted); }
+.student-note b { color: var(--ink); }
+.names { list-style: none; margin: 0; padding: 0; border-top: 2px solid var(--ink); columns: 2 240px; column-gap: 28px; }
+.names li { break-inside: avoid; border-bottom: 1px solid var(--line); }
+.names a { display: block; padding: 10px 6px; color: var(--ink); font-weight: 600; text-decoration: none; }
+.names a:hover, .names a:focus-visible { background: var(--ink); color: var(--desk); }
+.prose { display: block; }
+.prose h2 { margin: 44px 0 10px; }
+.prose h2:first-child { margin-top: 0; }
+.prose p, .prose ul { margin: 0 0 14px; max-width: 68ch; }
+.prose li { margin-bottom: 6px; }
+.prose table { border-collapse: collapse; width: 100%; margin: 0 0 16px; font-size: 16px; }
+.prose th, .prose td { text-align: left; vertical-align: top; border-bottom: 1px solid var(--line); padding: 9px 12px 9px 0; }
+.product { border-top: 2px solid var(--ink); padding-top: 16px; }
+.product .host { display: block; color: var(--muted); margin: -8px 0 12px; }
+.links { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 18px; }
+.status { color: var(--muted); }
+.foot { background: var(--base); color: #fff; padding: 26px var(--edge) 28px; display: flex; flex-wrap: wrap; gap: 8px 24px; font-size: 15px; }
+.foot a { color: #ffd05a; font-weight: 600; }
+.foot :focus-visible { outline-color: #ffd05a; }
+@media (max-width: 1180px) { .top .tagline { display: none; } }
+@media (max-width: 900px) {
+  main { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto 1fr; }
+  .side { padding: 14px var(--edge) 26px; }
+  .side-in { position: static; gap: 14px; }
+  h1 { margin-top: 8px; font-size: clamp(38px, 9vw, 60px); }
+  .desc, .lead, .note { max-width: 64ch; }
+  .work { padding: 28px var(--edge) 52px; }
+}
+@media (max-width: 480px) { .top { min-height: 52px; gap: 4px; } .top .btn { padding: 0 9px; } .brand b { font-size: 23px; } }
+@media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
+</style>
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+
+<header class="top">
+  <a class="brand" href="/"><b>Screenside</b></a>
+  <span class="tagline">Tools that run on your side of the screen</span>
+  <a class="btn" href="/">All tools</a>
+  <a class="btn" href="/about/">About</a>
+</header>
+
+<main id="main">
+  <div class="side"><div class="side-in">
+    <h1>Privacy policy</h1>
+    <p class="updated">Last updated December 25, 2026</p>
+    <p class="lead">Your files are opened and changed on your own device. Screenside does not receive them, does not know who you are, and does not track what you do.</p>
+  </div></div>
+  <div class="work">
+  <article class="prose">
+    <h2>What Screenside collects</h2>
+    <p>Nothing about you or your files. The tools have no account, no cookies, no analytics, no advertising and no fingerprinting. Nothing is written to your browser's storage. Files, results, passwords and signatures stay in the open page until you press Clear session or close the tab.</p>
+    <p>There is no cookie banner because there are no cookies to ask about.</p>
+
+    <h2>What the web host records</h2>
+    <p>The page itself has to be delivered to you. It is hosted on GitHub Pages, run by GitHub, Inc. in the United States. Like any web host, GitHub receives your IP address when your browser asks for the page. GitHub states that it logs and stores visitors' IP addresses for security purposes, whether or not they are signed in to GitHub. Screenside has no access to those logs. See <a href="https://docs.github.com/en/site-policy/privacy-policies/github-general-privacy-statement" target="_blank" rel="noopener noreferrer">GitHub's privacy statement</a>.</p>
+    <p>To avoid this too, save the page once and open the saved copy. It works without an internet connection.</p>
+
+    <h2>What happens when you write to us</h2>
+    <p>If you email founder@joinscreenside.com, we receive your address and what you wrote. We use it to answer you and to fix what you reported, and for nothing else. The mailbox is run by Google on our behalf, and may be stored outside Canada. We delete messages when they are no longer needed for that, and at the latest after 24 months. Ask, and we will delete yours sooner.</p>
+    <p>A problem report made in the page is written on your device. It is sent only if you paste it into an email yourself. Please do not send private documents.</p>
+
+    <h2>Links to other sites</h2>
+    <p>Ko-fi, GitHub, Screenside Campus and Draftboard are separate sites with their own policies. Nothing is sent to them unless you click a link to them, and links do not tell them which page you came from.</p>
+
+    <h2>How this is enforced</h2>
+    <ul>
+      <li>The page carries a security policy that makes your browser refuse network requests from the page's own code: uploads, background requests, images, frames, forms and web sockets.</li>
+      <li>That policy does not cover direct browser-to-browser connections (WebRTC) or pop-up windows. The page switches both off before anything else runs.</li>
+      <li>The code is public, and each release has a fingerprint you can check. See <a href="https://github.com/ashutosh-agarwal-swe/screenside#verify-your-copy" target="_blank" rel="noopener noreferrer">how to verify your copy</a>.</li>
+    </ul>
+
+    <h2>Limits you should know about</h2>
+    <ul>
+      <li>No browser policy can fully stop a page from sending itself to another address. Where the browser allows it, Screenside blocks that unless you clicked a link. If this matters for your documents, use the saved copy with your internet connection switched off.</li>
+      <li>Malware or browser extensions already on your device can read anything you open in any page, including this one.</li>
+      <li>A copy of Screenside on another site may have been changed. Check its fingerprint before you trust it.</li>
+    </ul>
+
+    <h2>Your rights</h2>
+    <p>Screenside is run from New Brunswick, where Canada's Personal Information Protection and Electronic Documents Act (PIPEDA) applies. You can ask what personal information we hold about you, have it corrected or have it deleted. In practice this can only be email you sent us. People in Quebec, the European Union, the United Kingdom and elsewhere may have further rights under their own laws, and we answer those requests in the same way. We reply within 30 days and do not charge.</p>
+    <p><b>Person in charge of the protection of personal information:</b> the founder of Screenside, <a href="mailto:founder@joinscreenside.com?subject=Privacy">founder@joinscreenside.com</a>.</p>
+    <p>If you are not satisfied, you can complain to the <a href="https://www.priv.gc.ca/" target="_blank" rel="noopener noreferrer">Office of the Privacy Commissioner of Canada</a>, or in Quebec to the <a href="https://www.cai.gouv.qc.ca/" target="_blank" rel="noopener noreferrer">Commission d'accès à l'information</a>.</p>
+
+    <h2>Children</h2>
+    <p>The tools are suitable for anyone and collect nothing from anyone, children included.</p>
+
+    <h2>Changes</h2>
+    <p>If this policy changes, the date at the top changes, and the earlier text stays in the <a href="https://github.com/ashutosh-agarwal-swe/screenside/commits/main/privacy/index.html" target="_blank" rel="noopener noreferrer">public history</a>.</p>
+    <p>This policy covers the tools at screenside.ca. Screenside Campus and Draftboard have accounts or servers of their own and separate policies.</p>
+  </article>
+  </div>
+</main>
+<footer class="foot">
+    <a href="/">All tools</a>
+    <a href="/about/">About</a>
+    <a href="/privacy/">Privacy</a>
+    <a href="/terms/">Terms</a>
+    <a href="/accessibility/">Accessibility</a>
+    <a href="https://ko-fi.com/screenside" target="_blank" rel="noopener noreferrer">Support on Ko-fi</a>
+    <a href="https://github.com/ashutosh-agarwal-swe/screenside" target="_blank" rel="noopener noreferrer">Source code (AGPL-3.0)</a>
+</footer>
+
+</body>
+</html>

@@ -1,0 +1,30 @@
+# CodeQL on our own code. What it finds is shown only to maintainers, in the Security tab.
+name: Code scanning
+on:
+  schedule:
+    - cron: "23 7 * * 1"
+  push:
+    branches: [main]
+    paths: ["source/tools/**", "source/src/**"]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  codeql:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      security-events: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: github/codeql-action/init@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4.39.7
+        with:
+          languages: javascript-typescript, python, actions
+          config: |
+            paths-ignore:
+              - source/vendor
+              - index.html
+      - uses: github/codeql-action/analyze@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4.39.7
