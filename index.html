@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-3kOsiDO3xM9vYwQ8OQpf3zpNSpALxhFBTniL1bUe/W0=' 'sha256-WhE1XFj8eUIZxQgFjL8loAEVt9eOkE4TwZypFDxY/1c=' 'wasm-unsafe-eval' blob:; worker-src blob:; child-src blob:; style-src 'unsafe-inline'; img-src blob: data:; connect-src 'none'; font-src data:; media-src 'none'; object-src 'none'; frame-src 'none'; manifest-src 'none'; form-action 'none'; base-uri 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-3kOsiDO3xM9vYwQ8OQpf3zpNSpALxhFBTniL1bUe/W0=' 'sha256-/vEy1+mHnEWO4AjQ0D9Ce0lwgD86GziBG2O2XWLJUos=' 'wasm-unsafe-eval' blob:; worker-src blob:; child-src blob:; style-src 'unsafe-inline'; img-src blob: data:; connect-src 'none'; font-src data:; media-src 'none'; object-src 'none'; frame-src 'none'; manifest-src 'none'; form-action 'none'; base-uri 'none'">
 <meta name="referrer" content="no-referrer">
 <meta name="theme-color" content="#f5b91f" media="(prefers-color-scheme: light)">
 <meta name="theme-color" content="#14235c" media="(prefers-color-scheme: dark)">
@@ -902,9 +902,11 @@ async function loadDoc(bytes) {
     throw pdfError(e);
   }
 }
-/* Safari, and every browser on an iPhone or iPad. There, the first picture handed over from the PDF engine's worker as a bitmap can come
-   out blank, so pictures are handed over as plain pixels instead. */
-const PLAIN_PIXELS = navigator.vendor === "Apple Computer, Inc." ? { isOffscreenCanvasSupported: false } : {};
+/* Safari, and every browser on an iPhone or iPad. The PDF engine has photos decoded by the browser (ImageDecoder) and draws the frame it gets
+   back; WebKit can draw nothing for such a frame and report no error, which leaves a photo out of the page. So there the engine decodes
+   pictures itself and hands them over as plain pixels. */
+const PLAIN_PIXELS =
+  navigator.vendor === "Apple Computer, Inc." ? { isImageDecoderSupported: false, isOffscreenCanvasSupported: false } : {};
 async function openJs(bytes, password) {
   try {
     return await pdfjsLib.getDocument({ data: bytes.slice(), password, isEvalSupported: false, ...PLAIN_PIXELS, ...PDFJS_EXTRA }).promise;

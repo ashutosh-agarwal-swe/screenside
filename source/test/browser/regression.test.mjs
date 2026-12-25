@@ -37,6 +37,57 @@ const UP = ["RRRR", "....", "....", "BBBB"],
   SIDE = ["R..B", "R..B", "R..B", "R..B"];
 const clean = (rows) => rows.map((r) => r.replace(/\?/g, "."));
 
+/* on a new page each time, because WebKit used to lose only the first photo; the message says enough to find the cause from a log */
+test("a picture in a PDF is drawn, at every size and turn, also when it is the first one", async () => {
+  const wrong = [];
+  for (const [kind, ratio, turn] of [
+    ["jpg", 1.1, 0],
+    ["jpg", 1.33, 90],
+    ["jpg", 0.6, 0],
+    ["jpg", 3.5, 180],
+    ["png", 1.1, 0],
+    ["png", 2.5, 270],
+  ]) {
+    const fresh = await open(b, s.url);
+    const bytes = await fresh.evaluate(async (kind) => {
+      const cv = Object.assign(document.createElement("canvas"), { width: 800, height: 600 }),
+        c = cv.getContext("2d");
+      [
+        ["#dd1414", 0, 0],
+        ["#1414dd", 400, 0],
+        ["#14aa14", 0, 300],
+        ["#111", 400, 300],
+      ].forEach(([f, x, y]) => ((c.fillStyle = f), c.fillRect(x, y, 400, 300)));
+      const blob = await new Promise((r) => cv.toBlob(r, kind === "jpg" ? "image/jpeg" : "image/png", 0.95));
+      window.framesDrawn = 0;
+      const real = CanvasRenderingContext2D.prototype.drawImage;
+      CanvasRenderingContext2D.prototype.drawImage = function (img, ...a) {
+        if (globalThis.VideoFrame && img instanceof VideoFrame) window.framesDrawn++;
+        return real.call(this, img, ...a);
+      };
+      return Array.from(new Uint8Array(await blob.arrayBuffer()));
+    }, kind);
+    const d = await PL.PDFDocument.create(),
+      img = await (kind === "jpg" ? d.embedJpg(Uint8Array.from(bytes)) : d.embedPng(Uint8Array.from(bytes))),
+      [w, h] = [800 / ratio, 600 / ratio],
+      p = d.addPage([w, h]);
+    p.drawImage(img, { x: 0, y: 0, width: w, height: h });
+    p.setRotation(PL.degrees(turn));
+    const r = await run(fresh, "pdf-to-png", [{ name: "x.pdf", buffer: await d.save() }], { dpi: "72" }),
+      got = (await look(fresh, r.files[0].data, 2, 2)).rows.join("/"),
+      want = { 0: "RB/GK", 90: "GR/KB", 180: "KG/BR", 270: "BK/RG" }[turn];
+    if (got !== want) {
+      const about = await fresh.evaluate(
+        () =>
+          `${navigator.vendor}, ImageDecoder ${typeof ImageDecoder}, OffscreenCanvas ${typeof OffscreenCanvas}, frames ${window.framesDrawn}`,
+      );
+      wrong.push(`${kind} shrunk ${ratio} turned ${turn}: got ${got}, not ${want} (${about})`);
+    }
+    await fresh.context().close();
+  }
+  assert.deepEqual(wrong, []);
+});
+
 test("a phone photo goes into a PDF upright, in every tool that takes photos", async () => {
   for (const id of ["jpg-to-pdf", "merge", "fit-size", "add-logo"]) {
     const files = id === "merge" || id === "add-logo" ? [photo, await pdf("z.pdf", [""])] : [photo];

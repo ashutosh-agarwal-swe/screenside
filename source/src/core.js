@@ -187,9 +187,11 @@ async function loadDoc(bytes) {
     throw pdfError(e);
   }
 }
-/* Safari, and every browser on an iPhone or iPad. There, the first picture handed over from the PDF engine's worker as a bitmap can come
-   out blank, so pictures are handed over as plain pixels instead. */
-const PLAIN_PIXELS = navigator.vendor === "Apple Computer, Inc." ? { isOffscreenCanvasSupported: false } : {};
+/* Safari, and every browser on an iPhone or iPad. The PDF engine has photos decoded by the browser (ImageDecoder) and draws the frame it gets
+   back; WebKit can draw nothing for such a frame and report no error, which leaves a photo out of the page. So there the engine decodes
+   pictures itself and hands them over as plain pixels. */
+const PLAIN_PIXELS =
+  navigator.vendor === "Apple Computer, Inc." ? { isImageDecoderSupported: false, isOffscreenCanvasSupported: false } : {};
 async function openJs(bytes, password) {
   try {
     return await pdfjsLib.getDocument({ data: bytes.slice(), password, isEvalSupported: false, ...PLAIN_PIXELS, ...PDFJS_EXTRA }).promise;
