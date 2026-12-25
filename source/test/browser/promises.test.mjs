@@ -100,7 +100,9 @@ test("redacted words are gone from the file, on the page and behind it", async (
   await page.click("text=Mark all");
   await page.waitForFunction(() => document.querySelectorAll("#edPages rect[fill='#000']").length === 2);
   await page.click("#edFinish");
-  await page.waitForSelector(".tvres");
+  /* redaction checks its own result and refuses to save a doubtful one: show its reason */
+  await page.waitForFunction(() => document.querySelector(".tvres") || document.querySelector("#toasts .toast"));
+  if (!(await page.locator(".tvres").count())) assert.fail(await page.locator("#toasts .toast").last().innerText());
   const [dl] = await Promise.all([page.waitForEvent("download"), page.click(".tvres .frow .btn.primary")]),
     out = readFileSync(await dl.path());
   const again = await PL.PDFDocument.load(out, { updateMetadata: false });

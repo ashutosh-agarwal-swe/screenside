@@ -268,8 +268,8 @@ table.kv td:last-child:has(.btn) { width: 1%; }
 .chips button:hover { border-color: var(--accent); color: var(--accent); }
 
 /* Organizer */
-.bar-wrap { background: var(--panel); border-bottom: 1px solid var(--line); overflow-x: auto; flex: none; }
-.bar { display: flex; align-items: center; gap: 8px; padding: 8px 20px; min-width: max-content; }
+.bar-wrap { background: var(--panel); border-bottom: 1px solid var(--line); flex: none; }
+.bar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 8px 20px; }
 .sep { width: 1px; height: 22px; background: var(--line); margin: 0 4px; }
 .count { color: var(--muted); font-variant-numeric: tabular-nums; margin-left: 4px; }
 .count b { color: var(--ink); font-weight: 600; }
@@ -324,13 +324,13 @@ table.kv td:last-child:has(.btn) { width: 1%; }
 .dropveil { position: absolute; inset: 10px; border: 3px dashed var(--accent); border-radius: 6px; background: color-mix(in srgb, var(--accent-soft) 70%, transparent); display: none; place-items: center; font: 800 26px var(--font-display); color: var(--accent); pointer-events: none; z-index: 30; }
 body.filedrag .dropveil.on { display: grid; }
 
-/* Editor */
-.ed-bar { display: flex; align-items: center; gap: 6px; padding: 8px 14px; background: var(--panel); border-bottom: 1px solid var(--line); overflow-x: auto; flex: none; }
+/* Editor. Both toolbars wrap when their controls do not fit: how wide those are depends on the fonts of the device, not only on the screen. */
+.ed-bar { display: flex; align-items: center; gap: 6px; padding: 8px 14px; background: var(--panel); border-bottom: 1px solid var(--line); flex: none; flex-wrap: wrap; }
 .ed-bar > * { flex: none; }
 .ed-bar .ttl { font-weight: 600; max-width: 220px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; margin: 0 6px; }
 .ed-bar .grow { flex: 1; }
 .ed-bar select { height: 36px; border: 1px solid var(--line); border-radius: 6px; background: var(--panel); padding: 0 6px; }
-#edFinish { position: sticky; right: 0; box-shadow: -10px 0 8px var(--panel), 10px 0 0 var(--panel); }
+#edFinish { margin-left: auto; }
 .sw { width: 24px; height: 24px; border-radius: 50%; border: 2px solid var(--panel); box-shadow: 0 0 0 1px var(--line); padding: 0; }
 .sw.on { box-shadow: 0 0 0 2px var(--accent); }
 .ed-pages { flex: 1; min-height: 0; overflow: auto; padding: 22px 16px 60px; display: flex; flex-direction: column; align-items: center; gap: 18px; }
@@ -409,7 +409,7 @@ body.filedrag .dropveil.on { display: grid; }
   :root { --gap: 18px; }
 }
 /* on phones and tablets every tool must be in view: the bars wrap instead of scrolling away under the button that finishes the job */
-@media (max-width: 1240px) { .ed-bar { flex-wrap: wrap; overflow: visible; padding: 8px 10px; } .ed-bar .ttl, .ed-bar .grow, .ed-bar .sep, .bar .sep { display: none; } #edFinish { position: static; box-shadow: none; margin-left: auto; } .bar { flex-wrap: wrap; min-width: 0; padding: 8px 10px; gap: 6px; } .bar .zoom input { width: 70px; } .bar .zoom { margin-left: 0; padding-left: 4px; } #finishBtn { margin-left: auto; } }
+@media (max-width: 1240px) { .ed-bar { padding: 8px 10px; } .ed-bar .ttl, .ed-bar .grow, .ed-bar .sep, .bar .sep { display: none; } .bar { padding: 8px 10px; gap: 6px; } .bar .zoom input { width: 70px; } .bar .zoom { margin-left: 0; padding-left: 4px; } #finishBtn { margin-left: auto; } }
 @media (max-width: 480px) { .top { min-height: 52px; gap: 4px; } .top .btn { padding: 0 9px; } .brand b { font-size: 23px; } .res .frow { flex-wrap: wrap; } .res .frow .nm { flex: 1 1 100%; } }
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; } .leaf canvas { animation: none !important; } .boot::before { animation-duration: 3s; } }
 @media (forced-colors: active) { .card.sel, .cat-pill.on, .btn.on { outline: 2px solid Highlight; } }

@@ -64,10 +64,20 @@ export async function open(browser, url, { hash = "", context = {} } = {}) {
   return page;
 }
 export const ready = (page) => page.waitForFunction(() => window.ScreensideEarly?.ready === true, null, { timeout: 60000 });
+/* Safari's engine ignores changes of address that come too fast for a person to have made them, so try again after a pause */
+async function goHash(page, id) {
+  for (let i = 0; i < 20; i++) {
+    if (await page.evaluate((h) => ((location.hash = h), location.hash === "#" + h), id)) return;
+    await page.waitForTimeout(1000);
+  }
+  throw new Error(`the browser would not change the address to #${id}`);
+}
 export async function goTool(page, id) {
-  await page.evaluate(() => (location.hash = "home"));
-  await page.waitForSelector("#v-home.on");
-  await page.evaluate((h) => (location.hash = h), id);
+  await goHash(page, "home");
+  await page.waitForSelector("#v-home.on").catch((e) => {
+    throw new Error(`before ${id}: ${e.message}`);
+  });
+  await goHash(page, id);
   await page.waitForSelector("#v-home:not(.on)", { state: "attached" });
 }
 const asUpload = (f) =>

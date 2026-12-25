@@ -187,9 +187,12 @@ async function loadDoc(bytes) {
     throw pdfError(e);
   }
 }
+/* Safari, and every browser on an iPhone or iPad. There, the first picture handed over from the PDF engine's worker as a bitmap can come
+   out blank, so pictures are handed over as plain pixels instead. */
+const PLAIN_PIXELS = navigator.vendor === "Apple Computer, Inc." ? { isOffscreenCanvasSupported: false } : {};
 async function openJs(bytes, password) {
   try {
-    return await pdfjsLib.getDocument({ data: bytes.slice(), password, isEvalSupported: false, ...PDFJS_EXTRA }).promise;
+    return await pdfjsLib.getDocument({ data: bytes.slice(), password, isEvalSupported: false, ...PLAIN_PIXELS, ...PDFJS_EXTRA }).promise;
   } catch (e) {
     if (e?.name === "PasswordException") {
       const err = new Error(password ? "That password is not correct." : "This PDF needs a password.");

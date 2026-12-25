@@ -12,6 +12,30 @@ const setups = [
   ["320 pixels wide (400% zoom)", { viewport: { width: 320, height: 640 } }],
   ["wide screen", { viewport: { width: 2560, height: 1300 } }],
 ];
+/* The controls are as wide as the device's fonts make them, so try every awkward width with wider ones too */
+test("no toolbar button is covered, whatever the width of the window and the fonts", async () => {
+  const page = await open(b, s.url);
+  await goTool(page, "edit");
+  await page.setInputFiles("#toolFile", [
+    { name: "a.pdf", mimeType: "application/pdf", buffer: Buffer.from((await pdf("a", ["1"])).buffer) },
+  ]);
+  await page.waitForSelector(".pg");
+  for (const extra of [0, 40, 120])
+    for (const width of [900, 1240, 1241, 1280, 1366, 1440]) {
+      await page.setViewportSize({ width, height: 720 });
+      const covered = await page.evaluate((extra) => {
+        for (const e of document.querySelectorAll("#edBar select")) e.style.paddingRight = extra + "px";
+        return [...document.querySelectorAll("#edBar button, #edBar select")]
+          .filter((e) => {
+            const r = e.getBoundingClientRect();
+            return r.width && !e.contains(document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2));
+          })
+          .map((e) => e.getAttribute("aria-label") || e.title || e.textContent);
+      }, extra);
+      assert.deepEqual(covered, [], `${width} pixels, controls ${extra} wider`);
+    }
+  await page.context().close();
+});
 for (const [name, d] of setups)
   test(name, async () => {
     const { defaultBrowserType, isMobile, ...ctx } = d;
