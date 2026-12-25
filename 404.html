@@ -1,0 +1,147 @@
+<!DOCTYPE html>
+<html lang="en-CA">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Page not found | Screenside</title>
+<meta name="description" content="This page does not exist. Find the tool you were looking for.">
+<meta name="referrer" content="no-referrer">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'none'; style-src 'unsafe-inline'; img-src 'self'; connect-src 'none'; font-src 'self'; media-src 'none'; object-src 'none'; frame-src 'none'; manifest-src 'none'; form-action 'none'; base-uri 'none'">
+<meta name="theme-color" content="#f5b91f" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#14235c" media="(prefers-color-scheme: dark)">
+<meta name="robots" content="noindex">
+<link rel="icon" href="/favicon.ico" sizes="48x48">
+<link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="/apple-touch-icon.png">
+<link rel="preload" href="/fonts/text.woff2" as="font" type="font/woff2" crossorigin>
+<style>
+@font-face { font-family: "Bricolage Grotesque"; src: url(/fonts/display.woff2) format("woff2"); font-weight: 600 800; font-display: swap; }
+@font-face { font-family: "Atkinson Hyperlegible Next"; src: url(/fonts/text.woff2) format("woff2"); font-weight: 400 700; font-display: swap; }
+/* The small pages use the site's tokens and the same two-part layout as an open tool: a flat field of colour, and the reading beside it. */
+:root {
+  --desk: #eceff4; --panel: #ffffff; --ink: #0f1b45; --muted: #515b73; --line: #c3cad7;
+  --accent: #1c3291; --accent-ink: #ffffff; --accent-soft: #dce4f8; --navy: #0f1b45;
+  --field: #f5b91f; --on-field: #0f1b45; --base: #0f1b45; --on-c: #ffffff;
+  --c-org: #1c3291; --c-conv: #9c4600; --c-edit: #4b5320; --c-sec: #c8102e; --c-img: #4d576d; --c-text: #17608f; --c-dev: #2c5542;
+  --font-display: "Bricolage Grotesque", "Screenside Display Fallback", "Trebuchet MS", system-ui, sans-serif;
+  --font-body: "Atkinson Hyperlegible Next", "Screenside Text Fallback", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --edge: clamp(16px, 3.4vw, 52px);
+}
+@font-face { font-family: "Screenside Display Fallback"; src: local("Arial Bold"), local("Liberation Sans Bold"); size-adjust: 85.5%; }
+@font-face { font-family: "Screenside Text Fallback"; src: local("Arial"), local("Liberation Sans"); size-adjust: 99%; }
+@media (prefers-color-scheme: dark) {
+  :root {
+    color-scheme: dark;
+    --desk: #0b1126; --panel: #151d3a; --ink: #eceff6; --muted: #aab2c5; --line: #2b3558;
+    --accent: #f5b91f; --accent-ink: #0b1126; --accent-soft: #2b3052;
+    --field: #14235c; --on-field: #ffffff; --base: #070c1d; --on-c: #0b1126;
+    --c-org: #9fb0ff; --c-conv: #f5b91f; --c-edit: #b2bf72; --c-sec: #ff8797; --c-img: #bcc4d4; --c-text: #82c4ee; --c-dev: #8fcfaf;
+  }
+}
+* { box-sizing: border-box; }
+html, body { min-height: 100%; }
+body { margin: 0; min-height: 100vh; display: flex; flex-direction: column; background: var(--desk); color: var(--ink); font: 400 17px/1.55 var(--font-body); }
+a { color: var(--accent); }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.skip { position: absolute; left: -9999px; }
+.skip:focus { left: 12px; top: 10px; z-index: 5; background: var(--panel); color: var(--ink); padding: 8px 12px; border-radius: 6px; }
+.top { display: flex; align-items: center; gap: 18px; min-height: 60px; padding: 8px var(--edge); background: var(--field); color: var(--on-field); }
+.top :focus-visible, .side :focus-visible { outline-color: currentColor; }
+.brand { margin-right: auto; text-decoration: none; color: inherit; }
+.brand b { font: 800 27px/1 var(--font-display); letter-spacing: -.02em; }
+.top .tagline { font-size: 15px; white-space: nowrap; }
+.btn { display: inline-flex; align-items: center; height: 38px; padding: 0 14px; background: transparent; border: 1px solid var(--line); border-radius: 6px; white-space: nowrap; font-weight: 600; font-size: 15px; text-decoration: none; color: var(--ink); }
+.btn:hover { background: var(--accent-soft); border-color: var(--accent); }
+.top .btn { color: inherit; border-color: transparent; }
+.top .btn:hover { background: var(--navy); border-color: var(--navy); color: #fff; }
+.btn.primary { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); }
+.btn.primary:hover { background: var(--accent); filter: brightness(1.1); }
+main { --c: var(--field); --on: var(--on-field); flex: 1; display: grid; grid-template-columns: minmax(300px, 36%) minmax(0, 1fr); }
+main:focus { outline: none; }
+main.tool { --on: var(--on-c); }
+@media (prefers-color-scheme: dark) { main { --on: #fff; } .side { background: color-mix(in srgb, var(--c) 24%, #0b1126) !important; } main:not(.tool) .side { background: var(--field) !important; } main:not(.tool) h1 { color: #f5b91f; } main.tool { --on: #fff; } main.tool h1 { color: var(--c); } .side .btn.big { background: #f5b91f; border-color: #f5b91f; color: #0b1126; } }
+.side { background: var(--c); color: var(--on); padding: 22px clamp(18px, 2.4vw, 38px) 40px var(--edge); }
+.side-in { position: sticky; top: 22px; display: flex; flex-direction: column; align-items: flex-start; gap: 18px; }
+.side a:not(.btn) { color: inherit; font-weight: 600; }
+.crumb { font-size: 15px; text-decoration: none; }
+.crumb:hover { text-decoration: underline; }
+h1 { font: 800 clamp(38px, 5vw, 76px)/.92 var(--font-display); letter-spacing: -.034em; margin: clamp(8px, 5vh, 52px) 0 0; max-width: 100%; overflow-wrap: break-word; text-wrap: balance; }
+.desc, .lead { margin: 0; font-size: 19px; line-height: 1.42; max-width: 42ch; }
+.note { margin: 0; padding-top: 16px; border-top: 1px solid currentColor; font-size: 15.5px; line-height: 1.45; max-width: 52ch; }
+.updated { margin: 0; font-size: 15.5px; }
+.btn.big { height: 54px; padding: 0 26px; font-size: 18px; margin-top: 6px; background: var(--on); border-color: var(--on); color: var(--c); }
+.btn.big:hover { background: var(--on); filter: none; text-decoration: underline; }
+.work { padding: clamp(24px, 4vw, 56px) var(--edge) 72px clamp(20px, 4vw, 68px); display: flex; flex-direction: column; gap: 44px; min-width: 0; }
+.work h2 { font: 800 clamp(25px, 2.4vw, 34px)/1.02 var(--font-display); letter-spacing: -.024em; margin: 0 0 14px; }
+.steps { margin: 0; padding: 0; list-style: none; counter-reset: s; max-width: 66ch; }
+.steps li { counter-increment: s; display: grid; grid-template-columns: 44px 1fr; align-items: baseline; padding: 13px 0; border-top: 1px solid var(--line); }
+.steps li::before { content: counter(s); font: 800 24px/1 var(--font-display); }
+.work p { margin: 0; max-width: 66ch; }
+.student-note { color: var(--muted); }
+.student-note b { color: var(--ink); }
+.names { list-style: none; margin: 0; padding: 0; border-top: 2px solid var(--ink); columns: 2 240px; column-gap: 28px; }
+.names li { break-inside: avoid; border-bottom: 1px solid var(--line); }
+.names a { display: block; padding: 10px 6px; color: var(--ink); font-weight: 600; text-decoration: none; }
+.names a:hover, .names a:focus-visible { background: var(--ink); color: var(--desk); }
+.prose { display: block; }
+.prose h2 { margin: 44px 0 10px; }
+.prose h2:first-child { margin-top: 0; }
+.prose p, .prose ul { margin: 0 0 14px; max-width: 68ch; }
+.prose li { margin-bottom: 6px; }
+.prose table { border-collapse: collapse; width: 100%; margin: 0 0 16px; font-size: 16px; }
+.prose th, .prose td { text-align: left; vertical-align: top; border-bottom: 1px solid var(--line); padding: 9px 12px 9px 0; }
+.product { border-top: 2px solid var(--ink); padding-top: 16px; }
+.product .host { display: block; color: var(--muted); margin: -8px 0 12px; }
+.links { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 18px; }
+.status { color: var(--muted); }
+.foot { background: var(--base); color: #fff; padding: 26px var(--edge) 28px; display: flex; flex-wrap: wrap; gap: 8px 24px; font-size: 15px; }
+.foot a { color: #ffd05a; font-weight: 600; }
+.foot :focus-visible { outline-color: #ffd05a; }
+@media (max-width: 1180px) { .top .tagline { display: none; } }
+@media (max-width: 900px) {
+  main { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto 1fr; }
+  .side { padding: 14px var(--edge) 26px; }
+  .side-in { position: static; gap: 14px; }
+  h1 { margin-top: 8px; font-size: clamp(38px, 9vw, 60px); }
+  .desc, .lead, .note { max-width: 64ch; }
+  .work { padding: 28px var(--edge) 52px; }
+}
+@media (max-width: 480px) { .top { min-height: 52px; gap: 4px; } .top .btn { padding: 0 9px; } .brand b { font-size: 23px; } }
+@media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
+</style>
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+
+<header class="top">
+  <a class="brand" href="/"><b>Screenside</b></a>
+  <span class="tagline">Tools that run on your side of the screen</span>
+  <a class="btn" href="/">All tools</a>
+  <a class="btn" href="/about/">About</a>
+</header>
+
+<main id="main">
+  <div class="side"><div class="side-in">
+    <h1>This page does not exist</h1>
+    <p class="desc">The address (error 404) may be mistyped, or the page may have moved. Your files are not affected: nothing here is ever uploaded.</p>
+  <a class="btn primary big" href="/">See all 109 tools</a>
+  </div></div>
+  <div class="work">
+  <section>
+    <h2>Every tool</h2>
+    <ul class="names"><li><a href="/merge/">Merge PDF</a></li><li><a href="/split/">Split PDF</a></li><li><a href="/organize/">Organize PDF</a></li><li><a href="/rotate/">Rotate PDF</a></li><li><a href="/delete-pages/">Delete PDF Pages</a></li><li><a href="/extract-pages/">Extract PDF Pages</a></li><li><a href="/compress/">Compress PDF</a></li><li><a href="/pdf-to-jpg/">PDF to JPG</a></li><li><a href="/pdf-to-png/">PDF to PNG</a></li><li><a href="/pdf-to-word/">PDF to Word</a></li><li><a href="/pdf-to-excel/">PDF to Excel</a></li><li><a href="/pdf-to-ppt/">PDF to PPT</a></li><li><a href="/pdf-to-text/">PDF to Text</a></li><li><a href="/jpg-to-pdf/">JPG to PDF</a></li><li><a href="/scan/">PDF Scanner</a></li><li><a href="/to-pdf/">TXT, HTML, CSV, EPUB, ZIP to PDF</a></li><li><a href="/hwp-to-pdf/">HWP to PDF</a></li><li><a href="/indd-to-pdf/">InDesign to PDF</a></li><li><a href="/word-to-pdf/">Word to PDF</a></li><li><a href="/excel-to-pdf/">Excel to PDF</a></li><li><a href="/ppt-to-pdf/">PPT to PDF</a></li><li><a href="/converter/">PDF Converter</a></li><li><a href="/number-pages/">Number Pages</a></li><li><a href="/watermark/">Watermark PDF</a></li><li><a href="/form-filler/">PDF Form Filler</a></li><li><a href="/edit/">Edit PDF</a></li><li><a href="/annotate/">PDF Annotator</a></li><li><a href="/reader/">PDF Reader</a></li><li><a href="/crop/">Crop PDF</a></li><li><a href="/redact/">Redact PDF</a></li><li><a href="/sign/">Sign PDF</a></li><li><a href="/protect/">Protect PDF</a></li><li><a href="/change-password/">Change PDF Password</a></li><li><a href="/restrict/">Restrict PDF</a></li><li><a href="/unlock/">Unlock PDF</a></li><li><a href="/flatten/">Flatten PDF</a></li><li><a href="/two-sided/">Repair a Two-Sided Scan</a></li><li><a href="/fit-size/">Fit PDF to a File Limit</a></li><li><a href="/inspect/">PDF Privacy Inspector</a></li><li><a href="/metadata/">PDF Metadata</a></li><li><a href="/extract-images/">Extract Images</a></li><li><a href="/nup/">N-up and Booklet</a></li><li><a href="/resize/">Resize Pages</a></li><li><a href="/grayscale/">Grayscale PDF</a></li><li><a href="/stamp/">Stamp Pages</a></li><li><a href="/header-footer/">Header and Footer</a></li><li><a href="/repair/">Repair PDF</a></li><li><a href="/deskew/">Straighten a Scan</a></li><li><a href="/file-inspector/">PDF File Inspector</a></li><li><a href="/pdf-to-pdfa/">PDF to PDF/A</a></li><li><a href="/compare/">Compare PDFs</a></li><li><a href="/ocr/">Make a Scan Searchable</a></li><li><a href="/bookmarks/">Edit PDF Bookmarks</a></li><li><a href="/remove-blank/">Remove Blank Pages</a></li><li><a href="/trim-margins/">Trim PDF Margins</a></li><li><a href="/overlay/">Overlay PDFs</a></li><li><a href="/add-logo/">Add a Logo or Picture</a></li><li><a href="/sanitize/">Sanitize PDF</a></li><li><a href="/attach-files/">Attach Files to a PDF</a></li><li><a href="/pdf-to-markdown/">PDF to Markdown or HTML</a></li><li><a href="/accessibility-check/">PDF Accessibility Check</a></li><li><a href="/case/">Change Case</a></li><li><a href="/word-count/">Word Counter</a></li><li><a href="/sort-lines/">Sort Lines</a></li><li><a href="/clean-text/">Clean Up Text</a></li><li><a href="/find-replace/">Find and Replace</a></li><li><a href="/text-diff/">Compare Text</a></li><li><a href="/lorem/">Lorem Ipsum</a></li><li><a href="/reverse-text/">Reverse Text</a></li><li><a href="/line-tools/">Add to Lines</a></li><li><a href="/fancy-text/">Fancy Text</a></li><li><a href="/morse/">Morse Code and NATO Alphabet</a></li><li><a href="/text-binary/">Text to Binary</a></li><li><a href="/cipher/">Caesar Cipher and ROT13</a></li><li><a href="/split-join/">Split and Join</a></li><li><a href="/number-words/">Numbers to Words</a></li><li><a href="/extract/">Extract from Text</a></li><li><a href="/json/">JSON Formatter</a></li><li><a href="/convert-data/">Convert Data</a></li><li><a href="/base64/">Base64</a></li><li><a href="/url/">URL Encoder and Parser</a></li><li><a href="/html-entities/">HTML Entities</a></li><li><a href="/hash/">Hash Generator</a></li><li><a href="/uuid/">UUID Generator</a></li><li><a href="/password/">Password Generator</a></li><li><a href="/jwt/">JWT Decoder</a></li><li><a href="/timestamp/">Timestamp Converter</a></li><li><a href="/number-base/">Number Base Converter</a></li><li><a href="/regex/">Regex Tester</a></li><li><a href="/cron/">Cron Explainer</a></li><li><a href="/xml/">XML Formatter</a></li><li><a href="/escape/">Escape Strings</a></li><li><a href="/color/">Color Converter and Contrast</a></li><li><a href="/chmod/">Chmod Calculator</a></li><li><a href="/convert-image/">Convert Image</a></li><li><a href="/resize-image/">Resize Image</a></li><li><a href="/compress-image/">Compress Image</a></li><li><a href="/crop-image/">Crop Image</a></li><li><a href="/rotate-image/">Rotate and Flip Image</a></li><li><a href="/photo-metadata/">Photo Metadata Remover</a></li><li><a href="/watermark-image/">Watermark Image</a></li><li><a href="/adjust-image/">Adjust Image</a></li><li><a href="/image-base64/">Image to Base64</a></li><li><a href="/palette/">Colour Palette from Image</a></li><li><a href="/favicon/">Favicon Generator</a></li><li><a href="/frame-image/">Border and Round Corners</a></li><li><a href="/combine-images/">Combine Images</a></li><li><a href="/split-image/">Split Image</a></li><li><a href="/qr-code/">QR Code Generator</a></li></ul>
+  </section>
+  </div>
+</main>
+<footer class="foot">
+    <a href="/">All tools</a>
+    <a href="/about/">About</a>
+    <a href="/privacy/">Privacy</a>
+    <a href="/terms/">Terms</a>
+    <a href="/accessibility/">Accessibility</a>
+    <a href="https://ko-fi.com/screenside" target="_blank" rel="noopener noreferrer">Support on Ko-fi</a>
+    <a href="https://github.com/ashutosh-agarwal-swe/screenside" target="_blank" rel="noopener noreferrer">Source code (AGPL-3.0)</a>
+</footer>
+
+</body>
+</html>

@@ -1,0 +1,47 @@
+# Uptime, integrity, certificate and DNS checks of the live site, with an issue (and so an email) when something is wrong.
+# GitHub may start scheduled runs late and pauses them after 60 days without activity in the repository, so use a second monitor as well.
+name: Monitor
+on:
+  schedule:
+    - cron: "17 * * * *" # quick: is everything answering
+    - cron: "47 3,9,15,21 * * *" # full: is the page the one that was published (downloads all 22 MB)
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: monitor
+jobs:
+  check:
+    if: github.repository == 'ashutosh-agarwal-swe/screenside'
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    permissions:
+      contents: read
+      issues: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - id: check
+        run: python3 source/tools/monitor.py $QUICK | tee "$RUNNER_TEMP/report.txt"
+        shell: bash
+        continue-on-error: true
+        env:
+          QUICK: ${{ github.event.schedule == '17 * * * *' && '--quick' || '' }}
+      - name: Open, update or close the alert
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          RESULT: ${{ steps.check.outcome }}
+          FULL: ${{ github.event.schedule != '17 * * * *' }}
+          RUN: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          gh label create site-alert --color c8102e --description "Opened by the monitor" 2>/dev/null || true
+          open=$(gh issue list --label site-alert --state open --json number --jq '.[0].number // empty')
+          # issues here are public, so this one only points at the run
+          echo "A check of the live site failed. Run: $RUN" > "$RUNNER_TEMP/body.md"
+          if [ "$RESULT" = failure ] && [ -z "$open" ]; then gh issue create --title "Site alert: a check of the live site failed" --label site-alert --body-file "$RUNNER_TEMP/body.md"
+          elif [ "$RESULT" = success ] && [ -n "$open" ] && [ "$FULL" = true ]; then # a quick run cannot tell that a wrong page is right again
+             gh issue close "$open" --comment "All checks pass again. Run: $RUN"; fi
+      - if: steps.check.outcome == 'failure'
+        run: exit 1

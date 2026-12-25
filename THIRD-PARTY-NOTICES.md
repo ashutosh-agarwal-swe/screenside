@@ -1,6 +1,6 @@
 # Third-party notices
 
-Screenside bundles the libraries below inside `index.html`. All are unmodified except for one documented change to Tesseract.js and the cut-down Korean font, both described further down. The same files are in `source/vendor/`. Each keeps its own licence; the full texts are in the `licenses/` folder.
+Screenside bundles the libraries below inside `index.html`. All are unmodified except for one documented change to Tesseract.js and the cut-down fonts, described further down. The same files are in `source/vendor/`. Each keeps its own licence; the full texts are in the `licenses/` folder.
 
 | Library | Version | Used for | Licence | Licence text |
 |---|---|---|---|---|
@@ -15,6 +15,8 @@ Screenside bundles the libraries below inside `index.html`. All are unmodified e
 | [Ghostscript](https://www.ghostscript.com/) (GhostPDL), Artifex Software, built for browsers by [ghostpdl-wasm](https://github.com/okathira/ghostpdl-wasm) | Ghostscript 10.06.0 (`@okathira/ghostpdl-wasm` 1.1.0, `dist/gs.js` and `dist/gs.wasm`) | Making PDF/A copies; its built-in sRGB colour profile is the one written into them | AGPL-3.0 | `licenses/ghostscript-LICENSE.txt` |
 | [fontkit](https://github.com/foliojs/fontkit), Devon Govett, in the [@pdf-lib/fontkit](https://github.com/Hopding/fontkit) build by Andrew Dillon | @pdf-lib/fontkit 1.1.1 (`dist/fontkit.umd.min.js`) | Putting the Korean font into PDFs made from HWP files | MIT | `licenses/fontkit-LICENSE.txt` |
 | [Noto Sans KR](https://github.com/notofonts/noto-cjk), Google | Google Fonts variable release, cut down as described below | Korean text in PDFs made from HWP files | SIL Open Font License 1.1 | `licenses/noto-sans-kr-OFL.txt` |
+| [Bricolage Grotesque](https://github.com/ateliertriay/bricolage), the Bricolage Grotesque Project Authors | Google Fonts release, commit `ba5b6e57`, cut down as described below | Headings on the site | SIL Open Font License 1.1 | `licenses/bricolage-grotesque-OFL.txt` |
+| [Atkinson Hyperlegible Next](https://github.com/googlefonts/atkinson-hyperlegible-next), the Atkinson Hyperlegible Next Project Authors | Google Fonts release, commit `ba5b6e57`, cut down as described below | All other text on the site | SIL Open Font License 1.1 | `licenses/atkinson-hyperlegible-next-OFL.txt` |
 | [QR Code Generator](https://github.com/kazuhikoarase/qrcode-generator) (`qrcode-generator`), Kazuhiko Arase | 1.4.4 (`qrcode.js`) | Making QR codes | MIT | `licenses/qrcode-generator-LICENSE.txt` |
 
 PDF.js ships three image and colour decoders, which are bundled as well:
@@ -36,6 +38,8 @@ const UTIF = require("utif");
 import { readPsd } from "ag-psd";
 self.imgDecoders = { UTIF, readPsd };
 ```
+
+The two site typefaces (`source/vendor/fonts/`) are cut down with fontTools: Bricolage Grotesque to weights 600 to 800 at optical size 48 and width 86, Atkinson Hyperlegible Next to weights 400 to 700, both to Latin letters, figures and common punctuation. Neither licence reserves a font name. They are used only to draw the site, never put into a visitor's document.
 
 libheif is kept as its own unchanged files (`source/vendor/img/libheif.js` and `libheif.wasm`) so it can be swapped for another build of the same version, as the LGPL allows.
 

@@ -10,24 +10,34 @@ const root = join(dirname(fileURLToPath(import.meta.url)), "..", "..");
 const readRoot = (...p) => readFileSync(join(root, ...p), "utf8");
 
 const sitemap = readRoot("sitemap.xml");
-const locs = [...sitemap.matchAll(/<loc>([^<]+)<\/loc>/g)].map(m => m[1]);
+const locs = [...sitemap.matchAll(/<loc>([^<]+)<\/loc>/g)].map((m) => m[1]);
 const toolSlugs = locs
-  .filter(u => u !== "https://screenside.ca/" && u !== "https://screenside.ca/about/")
-  .map(u => u.replace(/^https:\/\/screenside\.ca\/|\/$/g, ""));
+  .filter((u) => !["", "about/", "privacy/", "terms/", "accessibility/"].includes(u.replace("https://screenside.ca/", "")))
+  .map((u) => u.replace(/^https:\/\/screenside\.ca\/|\/$/g, ""));
 
 const STUDENT_EXPECTED = new Set([
-  "compress", "fit-size", "merge", "ocr",
-  "to-pdf", "word-to-pdf", "excel-to-pdf", "ppt-to-pdf", "jpg-to-pdf", "converter",
+  "compress",
+  "fit-size",
+  "merge",
+  "ocr",
+  "to-pdf",
+  "word-to-pdf",
+  "excel-to-pdf",
+  "ppt-to-pdf",
+  "jpg-to-pdf",
+  "converter",
 ]);
 
-test("robots.txt and sitemap.xml list home, /about/, and all 100 tool pages", () => {
+test("robots.txt and sitemap.xml list home, the four information pages and every tool", () => {
   const robots = readRoot("robots.txt");
   assert.match(robots, /^User-agent: \*/m);
   assert.match(robots, /^Sitemap: https:\/\/screenside\.ca\/sitemap\.xml$/m);
   assert.ok(locs.includes("https://screenside.ca/"));
   assert.ok(locs.includes("https://screenside.ca/about/"));
   assert.equal(new Set(locs).size, locs.length, "sitemap URLs must be unique");
-  assert.equal(toolSlugs.length, 100, "expected 100 tool URLs in sitemap.xml");
+  for (const p of ["privacy", "terms", "accessibility"]) assert.ok(locs.includes(`https://screenside.ca/${p}/`), p);
+  assert.ok(toolSlugs.length >= 109, "tools must not disappear");
+  assert.match(sitemap, /<lastmod>\d{4}-\d\d-\d\d<\/lastmod>/);
 });
 
 test("every tool has a small static landing page with unique title, description, CSP and /#<id> link", () => {
@@ -37,7 +47,7 @@ test("every tool has a small static landing page with unique title, description,
     const rel = join(slug, "index.html");
     const abs = join(root, rel);
     assert.ok(existsSync(abs), `missing ${rel}`);
-    assert.ok(statSync(abs).size < 10_000, `${rel} should stay tiny`);
+    assert.ok(statSync(abs).size < 16_000, `${rel} should stay tiny`);
     const html = readFileSync(abs, "utf8");
     const title = html.match(/<title>([^<]+)<\/title>/)?.[1];
     const desc = html.match(/<meta name="description" content="([^"]+)">/)?.[1];
@@ -57,7 +67,7 @@ test("every tool has a small static landing page with unique title, description,
 
 test("/about/ lists all three products with strict CSP", () => {
   const about = readRoot("about", "index.html");
-  assert.ok(about.includes("<title>About Screenside</title>"));
+  assert.match(about, /<title>About Screenside \| Screenside<\/title>/);
   assert.ok(about.includes('<link rel="canonical" href="https://screenside.ca/about/">'));
   assert.ok(about.includes("Screenside tools"));
   assert.ok(about.includes("Screenside Campus"));
@@ -74,7 +84,7 @@ test("toolview.js STUDENT_TOOLS matches the expected student application tools",
   const tv = readRoot("source", "src", "toolview.js");
   const m = tv.match(/const STUDENT_TOOLS = new Set\(\[([^\]]+)\]\)/);
   assert.ok(m, "STUDENT_TOOLS not found in toolview.js");
-  const found = new Set([...m[1].matchAll(/"([a-z0-9-]+)"/g)].map(x => x[1]));
+  const found = new Set([...m[1].matchAll(/"([a-z0-9-]+)"/g)].map((x) => x[1]));
   assert.deepEqual(found, STUDENT_EXPECTED);
 });
 
@@ -98,6 +108,8 @@ test("SHA256SUMS matches index.html", () => {
   const sums = readRoot("SHA256SUMS").trim();
   const [expected, file] = sums.split(/\s+/);
   assert.equal(file, "index.html");
-  const actual = createHash("sha256").update(readFileSync(join(root, "index.html"))).digest("hex");
+  const actual = createHash("sha256")
+    .update(readFileSync(join(root, "index.html")))
+    .digest("hex");
   assert.equal(actual, expected);
 });

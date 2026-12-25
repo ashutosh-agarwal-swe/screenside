@@ -1,0 +1,5 @@
+Contact: mailto:founder@joinscreenside.com
+Expires: 2027-12-25T00:00:00Z
+Preferred-Languages: en, fr
+Canonical: https://screenside.ca/.well-known/security.txt
+Policy: https://github.com/ashutosh-agarwal-swe/screenside/security/policy

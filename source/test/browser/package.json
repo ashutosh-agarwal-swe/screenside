@@ -1,0 +1,9 @@
+{
+  "name": "screenside-browser-tests",
+  "private": true,
+  "description": "Used only to test the built page in real browsers. Nothing here is part of the site.",
+  "devDependencies": {
+    "axe-core": "4.14.1",
+    "playwright": "1.63.0"
+  }
+}

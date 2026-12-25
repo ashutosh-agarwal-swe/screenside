@@ -1,0 +1,15 @@
+# bundled third-party code, licence texts and everything build.py writes
+source/vendor/
+licenses/
+LICENSE
+index.html
+*/index.html
+404.html
+sitemap.xml
+# templates with build placeholders
+source/src/*.html
+source/src/pages/
+llms.txt
+README.md
+THIRD-PARTY-NOTICES.md
+SECURITY.md

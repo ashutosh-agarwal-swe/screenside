@@ -1,0 +1,27 @@
+<!-- title: Accessibility | Screenside
+     description: How accessible Screenside is, what is known not to work yet, and how to tell us about a barrier. -->
+    <h1>Accessibility</h1>
+    <p class="updated">Last updated {{UPDATED}}</p>
+    <p class="lead">Screenside aims to meet the Web Content Accessibility Guidelines (WCAG) 2.2 at level AA. It does not fully meet them yet.</p>
+<!--WORK-->
+  <article class="prose">
+    <h2>What works</h2>
+    <ul>
+      <li>Every tool can be reached, run and stopped from the keyboard, and the focus stays where you left it when the page changes.</li>
+      <li>In the page editor, Enter places text, boxes, pictures and signatures, Space goes from one to the next, arrow keys move them, + and - resize them, and Delete removes them.</li>
+      <li>In the page organizer, Alt with the left or right arrow moves a page, R rotates it, D duplicates it and Delete removes it.</li>
+      <li>Results and errors are announced to screen readers.</li>
+      <li>Colours follow your light or dark setting, movement is reduced if you ask for that, and the pages work at 200% zoom and on a 320-pixel-wide screen.</li>
+    </ul>
+
+    <h2>Known gaps</h2>
+    <ul>
+      <li>Freehand drawing needs a mouse, pen or finger. A signature can be typed or uploaded instead, and shapes and text can be placed from the keyboard.</li>
+      <li>The pages of a PDF are shown as pictures. A screen reader does not read the document's text in the editor or the preview. PDF to Text gives the text on its own.</li>
+      <li>Most PDFs made here are not tagged for screen readers, and merging or splitting a tagged PDF loses its tags. PDF Accessibility Check tells you what a file has.</li>
+      <li>It has been tested automatically and by keyboard, and not yet with people who use assistive technology every day.</li>
+    </ul>
+
+    <h2>Tell us about a barrier</h2>
+    <p>Email <a href="mailto:{{MAIL}}?subject=Accessibility">{{MAIL}}</a> and say which tool, and which browser or assistive technology you use. We aim to answer within five working days. If you need a file converted and a tool does not work for you, say so and we will look for another way.</p>
+  </article>

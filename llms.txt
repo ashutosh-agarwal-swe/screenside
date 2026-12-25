@@ -1,0 +1,143 @@
+# Screenside
+
+> 109 free PDF, image, text and developer tools that run entirely in the browser. Files are opened and changed on the visitor's own device and are never uploaded. No account, no cookies, no tracking. Open source under the AGPL-3.0. Works offline as a single HTML file.
+
+Screenside is made by Screenside Signals, an independent studio in New Brunswick, Canada.
+
+## Organize
+
+- [Merge PDF](https://screenside.ca/merge/): Combine several PDFs and images into one document.
+- [Split PDF](https://screenside.ca/split/): Cut one PDF into several files.
+- [Organize PDF](https://screenside.ca/organize/): Reorder, rotate, duplicate, delete and insert pages by dragging thumbnails.
+- [Rotate PDF](https://screenside.ca/rotate/): Turn all pages, or only some, by 90 or 180 degrees.
+- [Delete PDF Pages](https://screenside.ca/delete-pages/): Remove the pages you name and keep the rest.
+- [Extract PDF Pages](https://screenside.ca/extract-pages/): Keep only the pages you name, in the order you write them.
+- [Repair a Two-Sided Scan](https://screenside.ca/two-sided/): Scanned the fronts, then flipped the stack and scanned the backs? Weave the two files back into one.
+- [N-up and Booklet](https://screenside.ca/nup/): Put two or four pages on each sheet, or reorder pages into a booklet for printing and folding.
+- [Resize Pages](https://screenside.ca/resize/): Scale every page onto A4 or US Letter, centred, without turning pages into pictures.
+- [Remove Blank Pages](https://screenside.ca/remove-blank/): Find the empty pages in a document or scan and take them out.
+
+## Compress and convert
+
+- [Compress PDF](https://screenside.ca/compress/): Make a PDF smaller, mostly by shrinking the pictures inside it.
+- [PDF to JPG](https://screenside.ca/pdf-to-jpg/): Save each page as a JPG picture.
+- [PDF to PNG](https://screenside.ca/pdf-to-png/): Save each page as a lossless PNG picture.
+- [PDF to Word](https://screenside.ca/pdf-to-word/): Pull the text into an editable .docx file.
+- [PDF to Excel](https://screenside.ca/pdf-to-excel/): Rebuild tables as an .xlsx workbook, one sheet per page.
+- [PDF to PPT](https://screenside.ca/pdf-to-ppt/): Turn each page into a slide of a .pptx deck.
+- [PDF to Text](https://screenside.ca/pdf-to-text/): Pull all the text into a plain .txt file.
+- [JPG to PDF](https://screenside.ca/jpg-to-pdf/): Turn JPG, PNG, HEIC, TIFF, PSD, WebP, GIF or BMP pictures into one PDF. Every page of a multi-page TIFF is kept.
+- [PDF Scanner](https://screenside.ca/scan/): Photograph paper pages with your phone camera and save them as one PDF.
+- [TXT, HTML, CSV, EPUB, ZIP to PDF](https://screenside.ca/to-pdf/): Also takes RTF, ODT, ODS, ODP and the preview inside Apple Pages, Numbers, Keynote and InDesign files. A ZIP becomes one PDF.
+- [HWP to PDF](https://screenside.ca/hwp-to-pdf/): Convert Hancom Office .hwp and .hwpx documents to PDF. Korean text stays searchable.
+- [InDesign to PDF](https://screenside.ca/indd-to-pdf/): Make a PDF from the page previews saved inside an InDesign .indd file.
+- [Word to PDF](https://screenside.ca/word-to-pdf/): Convert .docx, .odt, .rtf or .txt documents to PDF.
+- [Excel to PDF](https://screenside.ca/excel-to-pdf/): Convert .xlsx, .ods or .csv sheets to PDF tables.
+- [PPT to PDF](https://screenside.ca/ppt-to-pdf/): Convert .pptx or .odp slides to a PDF of their text.
+- [PDF Converter](https://screenside.ca/converter/): Drop anything: PDFs convert to the format you pick, everything else converts to PDF.
+- [Fit PDF to a File Limit](https://screenside.ca/fit-size/): Combine PDFs and photos into one file that fits under an upload limit, such as 4 MB.
+- [Extract Images](https://screenside.ca/extract-images/): Pull the pictures embedded in a PDF out as JPG or PNG files.
+- [Grayscale PDF](https://screenside.ca/grayscale/): Turn a colour PDF into shades of grey, for printing without colour ink.
+- [Repair PDF](https://screenside.ca/repair/): Re-save a PDF that opens with errors or whose last change never finished writing.
+- [Straighten a Scan](https://screenside.ca/deskew/): Straighten pages that were scanned or photographed at a slight tilt.
+- [PDF to PDF/A](https://screenside.ca/pdf-to-pdfa/): Make an archival PDF/A copy, with every font embedded and colours fixed, for courts, libraries and records offices.
+- [Make a Scan Searchable](https://screenside.ca/ocr/): Read the text off scanned pages, in English or French, so the PDF can be searched and its text copied.
+- [PDF to Markdown or HTML](https://screenside.ca/pdf-to-markdown/): Turn a PDF's text into Markdown or a simple web page, with headings, paragraphs and lists.
+
+## View and edit
+
+- [Number Pages](https://screenside.ca/number-pages/): Print page numbers in a corner or along an edge.
+- [Watermark PDF](https://screenside.ca/watermark/): Stamp text such as DRAFT or CONFIDENTIAL across pages.
+- [PDF Form Filler](https://screenside.ca/form-filler/): Fill in a PDF's form fields and save the answers.
+- [Edit PDF](https://screenside.ca/edit/): Add text, shapes, pictures and freehand marks on top of the pages.
+- [PDF Annotator](https://screenside.ca/annotate/): Highlight, draw and write notes on a PDF.
+- [PDF Reader](https://screenside.ca/reader/): Open and read a PDF, with zoom.
+- [Crop PDF](https://screenside.ca/crop/): Drag a box around what to keep and hide the rest from view.
+- [Redact PDF](https://screenside.ca/redact/): Black out sensitive areas for good.
+- [Stamp Pages](https://screenside.ca/stamp/): Print the same text on every page, with an automatic counter — Bates numbers, case names, dates.
+- [Header and Footer](https://screenside.ca/header-footer/): Print a line of text at the top and bottom of each page: file name, date, page numbers or anything else.
+- [PDF File Inspector](https://screenside.ca/file-inspector/): See what a PDF is made of: version, page sizes, fonts, pictures, word count, what makes it large, and any attached files.
+- [Compare PDFs](https://screenside.ca/compare/): Find what changed between two versions of a PDF: text added or removed, and anything that looks different.
+- [Edit PDF Bookmarks](https://screenside.ca/bookmarks/): Add, rename, reorder or remove the bookmarks readers show beside the pages, or make them from the headings.
+- [Trim PDF Margins](https://screenside.ca/trim-margins/): Cut away the empty space around the content, so pages read larger on a phone, tablet or e-reader.
+- [Overlay PDFs](https://screenside.ca/overlay/): Lay one PDF over or behind another: put letters on letterhead, or a form template under filled-in text.
+- [Add a Logo or Picture](https://screenside.ca/add-logo/): Put a logo, stamp or picture on every page, in a corner or across the middle.
+- [Attach Files to a PDF](https://screenside.ca/attach-files/): Carry other files inside a PDF, such as the spreadsheet behind a report.
+
+## Sign and protect
+
+- [Sign PDF](https://screenside.ca/sign/): Draw, type or upload your signature and place it on the page.
+- [Protect PDF](https://screenside.ca/protect/): Encrypt a PDF so it opens only with a password.
+- [Change PDF Password](https://screenside.ca/change-password/): Replace the password of a protected PDF with a new one.
+- [Restrict PDF](https://screenside.ca/restrict/): Block printing, copying or editing, while the file still opens without a password.
+- [Unlock PDF](https://screenside.ca/unlock/): Remove the password or the printing and copying blocks from a PDF you are allowed to open.
+- [Flatten PDF](https://screenside.ca/flatten/): Lock form answers into the page so they can no longer be edited.
+- [PDF Privacy Inspector](https://screenside.ca/inspect/): See what else you would be sending along with a PDF: author details, comments, attached files, form answers and scripts.
+- [PDF Metadata](https://screenside.ca/metadata/): See, edit or wipe the details stored inside the file: title, author, software.
+- [Sanitize PDF](https://screenside.ca/sanitize/): Strip scripts, automatic actions, attached files, comments and hidden details before you publish or forward a file.
+- [PDF Accessibility Check](https://screenside.ca/accessibility-check/): Check a PDF for the barriers people who use screen readers meet most, and fix its title and language.
+
+## Images
+
+- [Convert Image](https://screenside.ca/convert-image/): Change pictures to JPG, PNG or WebP. Reads HEIC, TIFF, PSD, WebP, GIF and BMP too.
+- [Resize Image](https://screenside.ca/resize-image/): Make pictures a set width, height or percentage, keeping their shape if you want.
+- [Compress Image](https://screenside.ca/compress-image/): Make pictures smaller files by lowering quality and size, for email and upload limits.
+- [Crop Image](https://screenside.ca/crop-image/): Cut pictures to a shape such as square or 16:9, or to an exact area in pixels.
+- [Rotate and Flip Image](https://screenside.ca/rotate-image/): Turn pictures a quarter or half turn, or mirror them.
+- [Photo Metadata Remover](https://screenside.ca/photo-metadata/): See the camera, date and GPS location hidden in a photo, and save a copy without them.
+- [Watermark Image](https://screenside.ca/watermark-image/): Put text such as your name or © on pictures, in a corner, the middle or tiled across.
+- [Adjust Image](https://screenside.ca/adjust-image/): Change brightness, contrast and saturation, or make pictures black and white, sepia, inverted or pixelated.
+- [Image to Base64](https://screenside.ca/image-base64/): Turn a picture into a data: URL to paste into HTML, CSS or JSON.
+- [Colour Palette from Image](https://screenside.ca/palette/): Find the main colours in a picture, with their HEX codes.
+- [Favicon Generator](https://screenside.ca/favicon/): Make favicon.ico and the PNG icons websites and phones need from one picture.
+- [Border and Round Corners](https://screenside.ca/frame-image/): Add a border or padding, round the corners, cut a circle, or pad pictures to a square.
+- [Combine Images](https://screenside.ca/combine-images/): Put pictures side by side, one above another, or in a grid, as one picture.
+- [Split Image](https://screenside.ca/split-image/): Cut a picture into a grid of equal tiles, for example for an Instagram carousel or a 3 × 3 grid.
+- [QR Code Generator](https://screenside.ca/qr-code/): Make a QR code for a link, Wi-Fi details or any text, and save it as PNG or SVG.
+
+## Text
+
+- [Change Case](https://screenside.ca/case/): Upper, lower, title or sentence case, or camelCase, snake_case, kebab-case and URL slugs for code.
+- [Word Counter](https://screenside.ca/word-count/): Count words, characters, sentences and paragraphs, with reading time, readability and the most used words.
+- [Sort Lines](https://screenside.ca/sort-lines/): Put lines in alphabetical or number order, by length, reversed or shuffled, and drop duplicates.
+- [Clean Up Text](https://screenside.ca/clean-text/): Remove extra spaces, empty or repeated lines, line breaks, HTML tags, accents and curly quotes.
+- [Find and Replace](https://screenside.ca/find-replace/): Replace every match of a word or pattern, with options for whole words, upper and lower case, and regular expressions.
+- [Compare Text](https://screenside.ca/text-diff/): Paste two versions and see what was added and removed, by line, word or letter.
+- [Lorem Ipsum](https://screenside.ca/lorem/): Make placeholder text: paragraphs, sentences or words.
+- [Reverse Text](https://screenside.ca/reverse-text/): Write text backwards, reverse the order of words or lines, or turn it upside down.
+- [Add to Lines](https://screenside.ca/line-tools/): Number each line, add text before or after it, or wrap long lines at a set width.
+- [Fancy Text](https://screenside.ca/fancy-text/): Turn plain letters into bold, italic, script, gothic and other Unicode styles you can paste anywhere.
+- [Morse Code and NATO Alphabet](https://screenside.ca/morse/): Turn text into Morse code and back, or spell it out with the NATO phonetic alphabet.
+- [Text to Binary](https://screenside.ca/text-binary/): Turn text into binary, hex, octal or decimal byte codes, and back again.
+- [Caesar Cipher and ROT13](https://screenside.ca/cipher/): Shift letters with a Caesar cipher, ROT13, ROT47 or Atbash. For puzzles and games, not for secrets.
+- [Split and Join](https://screenside.ca/split-join/): Split a comma-separated list into lines, or join lines into one list with any separator.
+- [Numbers to Words](https://screenside.ca/number-words/): Write numbers out in English words, as on a cheque, or convert to and from Roman numerals.
+- [Extract from Text](https://screenside.ca/extract/): Pull every email address, web address, phone number, hashtag or number out of a block of text.
+
+## Developer
+
+- [JSON Formatter](https://screenside.ca/json/): Format, check or minify JSON, with the line and column of any mistake.
+- [Convert Data](https://screenside.ca/convert-data/): Convert between JSON and CSV, or turn JSON into YAML or XML, and CSV into a Markdown table.
+- [Base64](https://screenside.ca/base64/): Encode text or a file as Base64, or decode Base64 back to text.
+- [URL Encoder and Parser](https://screenside.ca/url/): Percent-encode or decode text for links, or split a web address into its parts and query parameters.
+- [HTML Entities](https://screenside.ca/html-entities/): Escape text for HTML (&amp;, &lt; …) or turn entities back into characters.
+- [Hash Generator](https://screenside.ca/hash/): Get the MD5, SHA-1, SHA-256, SHA-384 and SHA-512 of text or a file, with an optional HMAC key.
+- [UUID Generator](https://screenside.ca/uuid/): Make random version 4 UUIDs, or time-ordered version 7 ones for database keys.
+- [Password Generator](https://screenside.ca/password/): Make strong random passwords with the letters, numbers and symbols you choose.
+- [JWT Decoder](https://screenside.ca/jwt/): Read the header and claims inside a JSON Web Token, with expiry times as dates.
+- [Timestamp Converter](https://screenside.ca/timestamp/): Turn Unix timestamps into dates and dates into timestamps, in your time zone and UTC.
+- [Number Base Converter](https://screenside.ca/number-base/): Convert whole numbers of any size between binary, octal, decimal and hex.
+- [Regex Tester](https://screenside.ca/regex/): Try a regular expression on sample text and see every match and capture group highlighted.
+- [Cron Explainer](https://screenside.ca/cron/): Read a cron schedule in plain words and see the next times it will run.
+- [XML Formatter](https://screenside.ca/xml/): Indent or minify XML and check that it is well formed.
+- [Escape Strings](https://screenside.ca/escape/): Escape or unescape text for JSON and JavaScript strings, SQL, regular expressions and Unicode codes.
+- [Color Converter and Contrast](https://screenside.ca/color/): Convert a colour between HEX, RGB, HSL, HSV and CMYK, and check its contrast against another for accessibility.
+- [Chmod Calculator](https://screenside.ca/chmod/): Turn Unix file permissions like 755 into rwxr-xr-x and back, with who can read, write and run the file.
+
+## About
+
+- [About](https://screenside.ca/about/)
+- [Privacy policy](https://screenside.ca/privacy/)
+- [Terms of use](https://screenside.ca/terms/)
+- [Accessibility statement](https://screenside.ca/accessibility/)
+- [Source code](https://github.com/ashutosh-agarwal-swe/screenside)

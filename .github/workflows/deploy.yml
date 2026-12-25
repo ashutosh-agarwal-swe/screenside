@@ -1,0 +1,60 @@
+# Puts the site online after every check has passed, then confirms that what is online is what was built.
+# It does nothing until Settings > Pages > Source is "GitHub Actions" and the repository variable PAGES_VIA_ACTIONS is "true", so it cannot clash with branch deployment.
+#
+# To roll back: Actions > Deploy > Run workflow, and give the tag or commit to go back to. That skips the tests on purpose.
+name: Deploy
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      ref:
+        description: Tag or commit to put online (a rollback)
+        required: true
+permissions:
+  contents: read
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  checks:
+    if: vars.PAGES_VIA_ACTIONS == 'true' && github.event_name == 'push'
+    uses: ./.github/workflows/ci.yml
+  deploy:
+    needs: checks
+    if: ${{ !cancelled() && vars.PAGES_VIA_ACTIONS == 'true' && (needs.checks.result == 'success' || github.event_name == 'workflow_dispatch') }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.pages.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ inputs.ref || github.sha }}
+          persist-credentials: false
+      # versions from before this workflow existed have no collector, so the step is written out here
+      - name: Collect the site
+        run: |
+          sha256sum --check SHA256SUMS
+          rsync -a --exclude .git --exclude .github --exclude source --exclude node_modules ./ "$RUNNER_TEMP/site/"
+      - uses: actions/upload-pages-artifact@184611a949513b20f61dfa428290541c8711cfdf # v5.0.1
+        with:
+          path: ${{ runner.temp }}/site
+          include-hidden-files: true
+      - id: pages
+        uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1
+      - name: What is online is what was built
+        run: |
+          want=$(cut -d' ' -f1 SHA256SUMS)
+          for i in $(seq 1 20); do
+            got=$(curl -fsSL --compressed "https://$(cat CNAME)/?v=$want" | sha256sum | cut -d' ' -f1) || got=unreachable
+            [ "$got" = "$want" ] && { echo "Online: $got"; exit 0; }
+            echo "Attempt $i: $got"; sleep 30
+          done
+          echo "::error::The live page does not match $want. Roll back or investigate."; exit 1
