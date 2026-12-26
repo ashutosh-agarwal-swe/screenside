@@ -6,11 +6,12 @@
 
 Reads source/src, source/vendor and source/site.json. Writes, in the repository root:
 
-    index.html   the whole site in one file, including the text-recognition engine and its English and French data
-    SHA256SUMS   the fingerprint of that file
+    index.html      the whole site in one file, including the text-recognition engine and its English and French data
+    fr/index.html   the same in French; the words come from source/fr.json (see source/i18n.py)
+    SHA256SUMS      the fingerprints of those two files
 
-Also writes the tool pages, the about, privacy, terms, accessibility and 404 pages, robots.txt,
-sitemap.xml, llms.txt and .well-known/security.txt, and the page size and tool count in README.md.
+Also writes the tool pages, the about, privacy, terms and accessibility pages (in both languages), the 404 page,
+robots.txt, sitemap.xml, llms.txt and .well-known/security.txt, and the page size and tool count in README.md.
 
 Needs Python 3.8+ and nothing else. The same checkout always gives the same page and the same
 fingerprint on every machine: a library whose packed copy in the current index.html still unpacks
@@ -18,6 +19,8 @@ to exactly the pinned vendor file keeps that copy. Compressing again (--fresh) g
 only where Python uses stock zlib; forks such as zlib-ng, which some systems ship, pack differently.
 """
 import base64, binascii, gzip, hashlib, html as html_mod, json, pathlib, re, struct, sys, zlib
+
+import i18n
 
 
 class BuildError(Exception):
@@ -40,10 +43,33 @@ for key in ("kofi", "source", "campus", "draftboard", "draftboard_source"):
     check(val == "" or val.startswith("https://"), f"site.json: {key} must be empty or an https:// link")
 
 PARTS = ["core.js", "outline.js", "diag.js", "toolview.js", "convert.js", "hwp.js", "indd.js", "crypto.js", "tools.js", "tools2.js", "tools3.js", "pdfa.js", "compare.js", "ocr.js", "editor.js", "organize.js", "../vendor/qr/qrcode.js", "tools4.js", "textdev.js", "images.js", "boot.js"]
-APP = "\n".join(f"/* ===== {p} ===== */\n" + (src / p).read_text(encoding="utf-8") for p in PARTS)
-APP = re.sub(r"/\*SITE\*/.*?/\*ENDSITE\*/", lambda m: json.dumps(site), APP, flags=re.S)
-HEAD = (src / "head.html").read_text(encoding="utf-8")
-EARLY = (src / "early.js").read_text(encoding="utf-8")
+
+# The site is built once in each language. LANG is the one being built; everything below that writes words asks T for them.
+FRENCH = i18n.Translation(json.loads((here / "fr.json").read_text(encoding="utf-8")))
+LANG = "en"
+LOCALES = {"en": "en-CA", "fr": "fr-CA"}
+
+
+def T(english):
+    """A sentence in the language being built."""
+    return english if LANG == "en" else FRENCH.text(english)
+
+
+def read_source(part):
+    """A script from source/src, with its words in the language being built."""
+    text = (src / part).read_text(encoding="utf-8")
+    return text if LANG == "en" or part.startswith("..") else FRENCH.javascript(text, part)
+
+
+def app_source():
+    app = "\n".join(f"/* ===== {p} ===== */\n" + read_source(p) for p in PARTS)
+    return re.sub(r"/\*SITE\*/.*?/\*ENDSITE\*/", lambda m: json.dumps(site), app, flags=re.S)
+
+
+def head_source():
+    text = (src / "head.html").read_text(encoding="utf-8")
+    return text if LANG == "en" else FRENCH.markup(text)
+
 
 # Libraries are stored inside the page as inert base64 blocks and started from memory,
 # so the page never has to fetch anything. Everything that is not already compressed is
@@ -186,22 +212,29 @@ for f, digest in PINNED.items():
     check(hashlib.sha256((vendor / f).read_bytes()).hexdigest() == digest, f"vendor/{f} is not the pinned build (see PINNED in build.py)")
 
 
+def write_page(rel, text):
+    out = root / rel
+    out.parent.mkdir(parents=True, exist_ok=True)
+    out.write_bytes(text.encode("utf-8"))
+
+
 def sha256_src(text):
     return "'sha256-" + base64.b64encode(hashlib.sha256(text.encode("utf-8")).digest()).decode() + "'"
 
 
 def build(name, with_ocr):
-    js = re.sub(r"/\*PROLOGUE\*/.*?/\*END\*/", lambda m: PROLOGUE % ("true" if with_ocr else "false"), APP, flags=re.S)
-    html = home_page(HEAD)
+    prologue, early = (PROLOGUE, read_source("early.js")) if LANG == "en" else (FRENCH.javascript(PROLOGUE, "build.py"), read_source("early.js"))
+    js = re.sub(r"/\*PROLOGUE\*/.*?/\*END\*/", lambda m: prologue % ("true" if with_ocr else "false"), app_source(), flags=re.S)
+    html = home_page(head_source())
     libs = dict(LIBS, **OCR_LIBS) if with_ocr else LIBS
     core = {f: libs[f] for f in CORE_LIBS}
     late = {f: i for f, i in libs.items() if f not in core}
-    check(not re.search(r"""<(?:script|img|iframe|link(?! rel="canonical"))[^>]*(?:src|href)=["'](?!data:|#)""", html), "head.html loads something from outside the page")
+    check(not re.search(r"""<(?:script|img|iframe|link(?! rel="(?:canonical|alternate)"))[^>]*(?:src|href)=["'](?!data:|#)""", html), "head.html loads something from outside the page")
     # The policy names the two inline scripts by their hashes, so nothing else inline can run, and forbids every connection it can govern.
     csp = ("default-src 'none'; script-src %s %s 'wasm-unsafe-eval' blob:; worker-src blob:; child-src blob:; style-src 'unsafe-inline'; img-src blob: data:; "
            "connect-src 'none'; font-src data:; media-src 'none'; object-src 'none'; frame-src 'none'; manifest-src 'none'; form-action 'none'; base-uri 'none'") % (
-        sha256_src("\n" + EARLY + "\n"), sha256_src("\n" + js + "\n"))
-    for mark, value in (("<!--CSP-->", f'<meta http-equiv="Content-Security-Policy" content="{csp}">'), ("/*__EARLY__*/", EARLY)):
+        sha256_src("\n" + early + "\n"), sha256_src("\n" + js + "\n"))
+    for mark, value in (("<!--CSP-->", f'<meta http-equiv="Content-Security-Policy" content="{csp}">'), ("/*__EARLY__*/", early)):
         check(html.count(mark) == 1, f"head.html: {mark} must appear exactly once")
         html = html.replace(mark, value)
     before, after = html.split("/*__SCRIPT__*/")
@@ -219,12 +252,35 @@ def build(name, with_ocr):
     # search engines read only the first 2 MB of a page, and visitors wait for this much before a tool can open
     ready = len(text[:text.index("</script>", text.index('<script type="module" async>'))].encode("utf-8"))
     check(ready < 2_000_000, f"{name}: the tools start only after {ready / 1e6:.2f} MB; keep that under 2 MB")
-    (root / name).write_bytes(data)
+    write_page(name, data.decode("utf-8"))
     fingerprint = hashlib.sha256(data).hexdigest()
     print(f"{name}: {len(data) / 1e6:.1f} MB, usable after {ready / 1e6:.2f} MB  SHA-256 {fingerprint}")
     return f"{fingerprint}  {name}\n"
 
-BASE_URL = "https://" + (root / "CNAME").read_text(encoding="utf-8").strip()
+SITE_URL = "https://" + (root / "CNAME").read_text(encoding="utf-8").strip()
+
+
+def base(lang=None):
+    """The address of the home page in a language, without the last slash."""
+    return SITE_URL + ("/fr" if (lang or LANG) == "fr" else "")
+
+
+def home_path():
+    return "/" if LANG == "en" else "/fr/"
+
+
+def alternates(path):
+    """Tells search engines that the page exists in both languages. path is the address within one language, such as /merge/."""
+    return "\n".join(f'<link rel="alternate" hreflang="{code}" href="{ESC(base(lang) + path)}">' for code, lang in (("en-CA", "en"), ("fr-CA", "fr"), ("x-default", "en")))
+
+
+def switch_link(path, extra=""):
+    """The link to the same page in the other language, written in that language."""
+    lang, word = ("fr", "Français") if LANG == "en" else ("en", "English")
+    return (f'<a class="btn"{extra} href="{ESC(path)}" hreflang="{LOCALES[lang]}" lang="{LOCALES[lang]}" aria-label="{word}">'
+            f'<span class="long">{word}</span><span class="short">{lang.upper()}</span></a>')
+
+
 STATIC_CSP = (
     "default-src 'none'; script-src 'none'; style-src 'unsafe-inline'; img-src 'self'; "
     "connect-src 'none'; font-src 'self'; media-src 'none'; object-src 'none'; "
@@ -239,7 +295,7 @@ CAT_TITLES = {
     "text": ("Text", "--c-text"),
     "dev": ("Developer", "--c-dev"),
 }
-RESERVED_SLUGS = {"fonts", "about", "licenses", "source", "privacy", "terms", "accessibility", "404", "index"}
+RESERVED_SLUGS = {"fr", "fonts", "about", "licenses", "source", "privacy", "terms", "accessibility", "404", "index"}
 STATIC_PAGES = ("about", "privacy", "terms", "accessibility")
 
 
@@ -338,7 +394,7 @@ def extract_tools():
     for part in PARTS:
         if not part.endswith(".js") or part.startswith(".."):
             continue
-        text = (src / part).read_text(encoding="utf-8")
+        text = read_source(part)
         consts = {}
         for cm in re.finditer(r'^\s*const\s+([A-Z_][A-Z0-9_]*)\s*=\s*("(?:[^"\\]|\\.)*")\s*;', text, re.M):
             consts[cm.group(1)] = json.loads(cm.group(2))
@@ -399,8 +455,8 @@ def extract_student_tools():
 ESC = lambda t: html_mod.escape(t, quote=True)
 PAGES = src / "pages"
 PAGE_CSS = (PAGES / "page.css").read_text(encoding="utf-8").strip()
-ORG = {"@type": "Organization", "@id": f"{BASE_URL}/#organization", "name": "Screenside", "legalName": "Screenside Signals", "url": f"{BASE_URL}/",
-       "logo": f"{BASE_URL}/icon-512.png", "email": "@".join(site["mail"]), "address": {"@type": "PostalAddress", "addressRegion": "NB", "addressCountry": "CA"},
+ORG = {"@type": "Organization", "@id": f"{SITE_URL}/#organization", "name": "Screenside", "legalName": "Screenside Signals", "url": f"{SITE_URL}/",
+       "logo": f"{SITE_URL}/icon-512.png", "email": "@".join(site["mail"]), "address": {"@type": "PostalAddress", "addressRegion": "NB", "addressCountry": "CA"},
        "sameAs": [site["source"]] if site.get("source") else []}
 FREE = {"@type": "Offer", "price": "0", "priceCurrency": "CAD"}
 
@@ -413,9 +469,9 @@ def json_ld(*nodes):
 
 def social(title, desc, url):
     return "\n".join(f'<meta {k}="{n}" content="{ESC(v)}">' for k, n, v in (
-        ("property", "og:type", "website"), ("property", "og:site_name", "Screenside"), ("property", "og:locale", "en_CA"), ("property", "og:title", title),
-        ("property", "og:description", desc), ("property", "og:url", url), ("property", "og:image", f"{BASE_URL}/og.png"),
-        ("property", "og:image:width", "1200"), ("property", "og:image:height", "630"), ("property", "og:image:alt", "Screenside: PDF tools that run on your side of the screen"),
+        ("property", "og:type", "website"), ("property", "og:site_name", "Screenside"), ("property", "og:locale", LOCALES[LANG].replace("-", "_")), ("property", "og:title", title),
+        ("property", "og:description", desc), ("property", "og:url", url), ("property", "og:image", f"{SITE_URL}/og{'' if LANG == 'en' else '-fr'}.png"),
+        ("property", "og:image:width", "1200"), ("property", "og:image:height", "630"), ("property", "og:image:alt", T("Screenside: PDF tools that run on your side of the screen")),
         ("name", "twitter:card", "summary_large_image")))
 
 
@@ -424,11 +480,12 @@ def crumbs(*items):
 
 
 def footer_links():
-    parts = ['<a href="/">All tools</a>', '<a href="/about/">About</a>', '<a href="/privacy/">Privacy</a>', '<a href="/terms/">Terms</a>', '<a href="/accessibility/">Accessibility</a>']
+    at = home_path()
+    parts = [f'<a href="{at}">{T("All tools")}</a>'] + [f'<a href="{at}{p}/">{T(n)}</a>' for p, n in (("about", "About"), ("privacy", "Privacy"), ("terms", "Terms"), ("accessibility", "Accessibility"))]
     if site.get("kofi"):
-        parts.append(f'<a href="{ESC(site["kofi"])}" target="_blank" rel="noopener noreferrer">Support on Ko-fi</a>')
+        parts.append(f'<a href="{ESC(site["kofi"])}" target="_blank" rel="noopener noreferrer">{T("Support on Ko-fi")}</a>')
     if site.get("source"):
-        parts.append(f'<a href="{ESC(site["source"])}" target="_blank" rel="noopener noreferrer">Source code (AGPL-3.0)</a>')
+        parts.append(f'<a href="{ESC(site["source"])}" target="_blank" rel="noopener noreferrer">{T("Source code (AGPL-3.0)")}</a>')
     return "\n    ".join(parts)
 
 
@@ -436,10 +493,11 @@ def static_page(title, desc, path, body, ld=(), cat_var=None, indexed=True):
     """One small page with no scripts at all. What comes before <!--WORK--> goes on the coloured side."""
     check(body.count("<!--WORK-->") == 1, f"{path}: the body needs one <!--WORK--> mark")
     side, work = (x.strip("\n") for x in body.split("<!--WORK-->"))
-    url = f"{BASE_URL}{path}"
-    head = f'<link rel="canonical" href="{ESC(url)}">\n{social(title, desc, url)}\n{json_ld(*ld)}' if indexed else '<meta name="robots" content="noindex">'
+    url = f"{base()}{path}"
+    other = ("/fr" if LANG == "en" else "") + (path if indexed else "/")
+    head = f'<link rel="canonical" href="{ESC(url)}">\n{alternates(path)}\n{social(title, desc, url)}\n{json_ld(*ld)}' if indexed else '<meta name="robots" content="noindex">'
     return f"""<!DOCTYPE html>
-<html lang="en-CA">
+<html lang="{LOCALES[LANG]}">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -460,13 +518,14 @@ def static_page(title, desc, path, body, ld=(), cat_var=None, indexed=True):
 </style>
 </head>
 <body>
-<a class="skip" href="#main">Skip to content</a>
+<a class="skip" href="#main">{T("Skip to content")}</a>
 
 <header class="top">
-  <a class="brand" href="/"><b>Screenside</b></a>
-  <span class="tagline">Tools that run on your side of the screen</span>
-  <a class="btn" href="/">All tools</a>
-  <a class="btn" href="/about/">About</a>
+  <a class="brand" href="{home_path()}"><b>Screenside</b></a>
+  <span class="tagline">{T("Tools that run on your side of the screen")}</span>
+  {switch_link(other)}
+  <a class="btn" href="{home_path()}">{T("All tools")}</a>
+  <a class="btn about" href="{home_path()}about/">{T("About")}</a>
 </header>
 
 <main id="main"{f' class="tool" style="--c: var({cat_var})"' if cat_var else ""}>
@@ -486,29 +545,24 @@ def static_page(title, desc, path, body, ld=(), cat_var=None, indexed=True):
 """
 
 
-def write_page(rel, text):
-    out = root / rel
-    out.parent.mkdir(parents=True, exist_ok=True)
-    out.write_bytes(text.encode("utf-8"))
-
-
 KIND_NAMES = {"pdf": "PDF", "image": "picture (JPG, PNG, HEIC, TIFF, PSD, WebP, GIF or BMP)", "*": "PDF, picture, Office or text file"}
 
 
 def steps_for(t):
     """How to use a tool, from what its definition says it takes and what its button is called."""
+    opening = T("Open the tool. It loads once, and then works even if you go offline.")
     if t["kind"] == "textTool" or not t["accept"]:
-        return ["Open the tool. It loads once, and then works even if you go offline.", "Type or paste into the box, or change the options.", "The result updates as you go. Copy it or download it."]
-    kinds = [KIND_NAMES.get(k, "." + k) for k in t["accept"]]
-    what = kinds[0] if len(kinds) == 1 else ", ".join(kinds[:-1]) + " or " + kinds[-1]
-    first = ["Open the tool. It loads once, and then works even if you go offline.", f"Choose or drop your file. It takes: {what}. The file stays on your device."]
+        return [opening, T("Type or paste into the box, or change the options."), T("The result updates as you go. Copy it or download it.")]
+    kinds = [T(KIND_NAMES[k]) if k in KIND_NAMES else "." + k for k in t["accept"]]
+    what = kinds[0] if len(kinds) == 1 else ", ".join(kinds[:-1]) + T(" or ") + kinds[-1]
+    first = [opening, T("Choose or drop your file. It takes: {what}. The file stays on your device.").format(what=what)]
     if t.get("editor") == "read":
-        return first + ["Scroll to read, and use the zoom buttons to change the size."]
+        return first + [T("Scroll to read, and use the zoom buttons to change the size.")]
     if t.get("editor"):
-        return first + ["Make your marks on the pages.", "Press the button at the top right to build the finished PDF, then download it."]
+        return first + [T("Make your marks on the pages."), T("Press the button at the top right to build the finished PDF, then download it.")]
     if t.get("view"):
-        return first + ["Drag pages into the order you want. Rotate, duplicate or delete as you go.", "Press Finish and download the new PDF."]
-    return first + [f"Check the options and press “{t.get('verb') or t['name']}”.", "Download the result. Your original file is not changed."]
+        return first + [T("Drag pages into the order you want. Rotate, duplicate or delete as you go."), T("Press Finish and download the new PDF.")]
+    return first + [T("Check the options and press “{verb}”.").format(verb=t.get("verb") or t["name"]), T("Download the result. Your original file is not changed.")]
 
 
 def build_tool_pages(tools):
@@ -518,62 +572,66 @@ def build_tool_pages(tools):
         by_cat.setdefault(t["cat"], []).append(t)
     for t in tools:
         tid, name = t["id"], t["name"]
-        cat_title, cat_var = CAT_TITLES[t["cat"]]
-        url = f"{BASE_URL}/{tid}/"
+        cat_title, cat_var = T(CAT_TITLES[t["cat"]][0]), CAT_TITLES[t["cat"]][1]
+        url = f"{base()}/{tid}/"
         note_html = f'\n    <p class="note">{ESC(t["note"])}</p>' if t.get("note") else ""
         student_html = ""
         if site.get("campus") and tid in student_tools:
             student_html = (
-                '\n  <p class="student-note"><b>For students:</b> Applying for internships or co-op? '
+                '\n  <p class="student-note"><b>' + T("For students:") + "</b> " + T("Applying for internships or co-op?") + " "
                 f'<a href="{ESC(site["campus"])}" target="_blank" rel="noopener noreferrer">Screenside Campus</a> '
-                "keeps track of your applications and the people you meet.</p>"
+                + T("keeps track of your applications and the people you meet.") + "</p>"
             )
         # the next eight in the category, wrapping round, so every tool page is linked from others
         group = by_cat[t["cat"]]
         at = group.index(t)
         siblings = [group[(at + k) % len(group)] for k in range(1, min(9, len(group)))]
-        more_html = "".join(f'<li><a href="/{ESC(x["id"])}/">{ESC(x["name"])}</a></li>' for x in siblings)
+        more_html = "".join(f'<li><a href="{home_path()}{ESC(x["id"])}/">{ESC(x["name"])}</a></li>' for x in siblings)
         steps = steps_for(t)
         steps_html = "".join(f"<li>{ESC(x)}</li>" for x in steps)
-        body = f"""    <a class="crumb" href="/">&larr; All {len(tools)} tools</a>
+        body = f"""    <a class="crumb" href="{home_path()}">&larr; {T("All {n} tools").format(n=len(tools))}</a>
     <h1>{ESC(name)}</h1>
     <p class="desc">{ESC(t["desc"])}</p>{note_html}
-    <a class="btn primary big" href="/#{ESC(tid)}">Open the tool</a>
+    <a class="btn primary big" href="{home_path()}#{ESC(tid)}">{T("Open the tool")}</a>
 <!--WORK-->
   <section>
-    <h2>How to use it</h2>
+    <h2>{T("How to use it")}</h2>
     <ol class="steps">{steps_html}</ol>
   </section>
   <section>
-    <h2>It runs on your device</h2>
-    <p>{ESC(name)} works inside your browser. Your files are not uploaded, no account is needed, and there is no tracking. <a href="/privacy/">Privacy policy</a></p>
+    <h2>{T("It runs on your device")}</h2>
+    <p>{ESC(T("{name} works inside your browser. Your files are not uploaded, no account is needed, and there is no tracking.").format(name=name))} <a href="{home_path()}privacy/">{T("Privacy policy")}</a></p>
   </section>{student_html}
   <section>
-    <h2>More in {ESC(cat_title)}</h2>
+    <h2>{ESC(T("More in {cat}").format(cat=cat_title))}</h2>
     <ul class="names">{more_html}</ul>
   </section>"""
         ld = [ORG, {"@type": "WebApplication", "@id": url + "#app", "name": name, "url": url, "description": t["desc"], "applicationCategory": "DeveloperApplication" if t["cat"] == "dev" else "MultimediaApplication" if t["cat"] == "img" else "UtilitiesApplication",
-                    "operatingSystem": "Any", "browserRequirements": "A current version of Chrome, Edge, Firefox or Safari", "isAccessibleForFree": True, "offers": FREE, "publisher": {"@id": ORG["@id"]}},
-              crumbs(("Screenside", f"{BASE_URL}/"), (name, url))]
-        page = static_page(f"{name}: free, no upload | Screenside", f'{t["desc"]} Free, with no upload and no account: it runs in your browser.', f"/{tid}/", body, ld, cat_var)
-        write_page(f"{tid}/index.html", page)
-    print(f"tool pages: {len(tools)} written")
+                    "operatingSystem": "Any", "browserRequirements": T("A current version of Chrome, Edge, Firefox or Safari"), "inLanguage": LOCALES[LANG], "isAccessibleForFree": True, "offers": FREE, "publisher": {"@id": ORG["@id"]}},
+              crumbs(("Screenside", f"{SITE_URL}/"), (name, url))]
+        page = static_page(T("{name}: free, no upload | Screenside").format(name=name), T("{desc} Free, with no upload and no account: it runs in your browser.").format(desc=t["desc"]), f"/{tid}/", body, ld, cat_var)
+        write_page(f"{home_path()[1:]}{tid}/index.html", page)
+    print(f"tool pages ({LANG}): {len(tools)} written")
 
 
 def fill(text, tools):
-    values = {"COUNT": str(len(tools)), "MAIL": "@".join(site["mail"]), "UPDATED": UPDATED, "BASE": BASE_URL, "SOURCE": ESC(site.get("source", "")), "CAMPUS": ESC(site.get("campus", ""))}
+    values = {"COUNT": str(len(tools)), "MAIL": "@".join(site["mail"]), "UPDATED": updated_text(), "BASE": base(), "SOURCE": ESC(site.get("source", "")), "CAMPUS": ESC(site.get("campus", ""))}
     out = re.sub(r"\{\{([A-Z]+)\}\}", lambda m: values[m.group(1)], text)
     return out
 
 
-MONTH_NAMES = "January February March April May June July August September October November December".split()
-UPDATED = "{} {}, {}".format(MONTH_NAMES[int(site["updated"][5:7]) - 1], int(site["updated"][8:]), site["updated"][:4])
+def updated_text():
+    """The date in site.json, written out."""
+    months = T("January February March April May June July August September October November December").split()
+    y, m, d = site["updated"].split("-")
+    return T("{month} {day}, {year}").format(month=months[int(m) - 1], day=int(d), year=y)
 
 
 def build_static_pages(tools):
-    """about, privacy, terms, accessibility and 404: each is a title, a description and a body in source/src/pages."""
-    for name in STATIC_PAGES + ("404",):
-        text = fill((PAGES / f"{name}.html").read_text(encoding="utf-8"), tools)
+    """about, privacy, terms, accessibility and 404: each is a title, a description and a body in source/src/pages.
+    The host shows the one 404 page for both languages."""
+    for name in STATIC_PAGES + (("404",) if LANG == "en" else ()):
+        text = fill((PAGES / ("" if LANG == "en" else "fr") / f"{name}.html").read_text(encoding="utf-8"), tools)
         m = re.match(r"<!--\s*title: (.+)\n\s*description: (.+?)\s*-->\n", text)
         check(m, f"pages/{name}.html must start with a comment holding its title and description")
         body = text[m.end():].rstrip("\n")
@@ -583,20 +641,20 @@ def build_static_pages(tools):
             continue
         if name == "about":
             body = about_links(body)
-        url = f"{BASE_URL}/{name}/"
+        url = f"{base()}/{name}/"
         kind = "AboutPage" if name == "about" else "WebPage"
-        ld = [ORG, {"@type": kind, "@id": url, "url": url, "name": m.group(1), "description": m.group(2), "inLanguage": "en-CA", "dateModified": site["updated"], "publisher": {"@id": ORG["@id"]}}, crumbs(("Screenside", f"{BASE_URL}/"), (m.group(1).split(" | ")[0], url))]
-        write_page(f"{name}/index.html", static_page(m.group(1), m.group(2), f"/{name}/", body, ld))
-    print(f"static pages: {', '.join(STATIC_PAGES)}, 404")
+        ld = [ORG, {"@type": kind, "@id": url, "url": url, "name": m.group(1), "description": m.group(2), "inLanguage": LOCALES[LANG], "dateModified": site["updated"], "publisher": {"@id": ORG["@id"]}}, crumbs(("Screenside", f"{SITE_URL}/"), (m.group(1).split(" | ")[0], url))]
+        write_page(f"{home_path()[1:]}{name}/index.html", static_page(m.group(1), m.group(2), f"/{name}/", body, ld))
+    print(f"static pages ({LANG}): {', '.join(STATIC_PAGES)}{', 404' if LANG == 'en' else ''}")
 
 
 def about_links(about):
     ext = 'target="_blank" rel="noopener noreferrer"'
     link = lambda key, text, cls="btn": f'<a class="{cls}" href="{ESC(site[key])}" {ext}>{text}</a>' if site.get(key) else ""
-    board = [x for x in (link("draftboard", "Open Draftboard", "btn primary"), link("draftboard_source", "Source code (GitHub)")) if x]
-    about = about.replace("<!--TOOLS_SOURCE-->", link("source", "Source code (GitHub)"))
-    about = about.replace("<!--CAMPUS_LINK-->", link("campus", "Visit Screenside Campus", "btn primary"))
-    return about.replace("<!--DRAFTBOARD_LINKS-->", "\n        ".join(board) or '<span class="status">Coming soon.</span>')
+    board = [x for x in (link("draftboard", T("Open Draftboard"), "btn primary"), link("draftboard_source", T("Source code (GitHub)"))) if x]
+    about = about.replace("<!--TOOLS_SOURCE-->", link("source", T("Source code (GitHub)")))
+    about = about.replace("<!--CAMPUS_LINK-->", link("campus", T("Visit Screenside Campus"), "btn primary"))
+    return about.replace("<!--DRAFTBOARD_LINKS-->", "\n        ".join(board) or '<span class="status">' + T("Coming soon.") + '</span>')
 
 
 def icon_svg(name, icons):
@@ -614,30 +672,32 @@ def home_page(html):
     core = (src / "core.js").read_text(encoding="utf-8")
     block = core[core.index("const ICON = {"):core.index("};", core.index("const ICON = {"))]
     icons = {k: v for k, v in re.findall(r'(\w+):\s*"([^"]+)"', block)}
-    sections, pills = [], [f'<button type="button" class="cat-pill on" data-cat="" aria-pressed="true">All tools<span class="n">{len(ALL_TOOLS)}</span></button>']
+    sections, pills = [], [f'<button type="button" class="cat-pill on" data-cat="" aria-pressed="true">{T("All tools")}<span class="n">{len(ALL_TOOLS)}</span></button>']
     for cat, (title, var) in CAT_TITLES.items():
+        title = T(title)
         group = [t for t in ALL_TOOLS if t["cat"] == cat]
         for t in group:
             check(t["icon"] in icons, f"tool {t['id']} names an icon that does not exist: {t['icon']}")
         cards = "".join(f'<a class="tcard" href="#{t["id"]}"><span class="ti">{icon_svg(t["icon"], icons)}</span><span><b>{ESC(t["name"])}</b><small>{ESC(t["desc"])}</small></span></a>' for t in group)
         sections.append(f'<section class="cat" style="--c:var({var})"><h2>{title}<span class="cat-n">{len(group)}</span></h2><div class="tgrid">{cards}</div></section>')
         pills.append(f'<button type="button" class="cat-pill" data-cat="{cat}" aria-pressed="false" style="--c:var({var})">{title}<span class="n">{len(group)}</span></button>')
-    directory = "".join(f'<li><a href="{BASE_URL}/{t["id"]}/">{ESC(t["name"])}</a></li>' for t in ALL_TOOLS)
-    title = "Free PDF tools that run in your browser, no upload | Screenside"
-    desc = f"{len(ALL_TOOLS)} free tools to merge, split, compress, convert, sign, redact and OCR PDFs, plus picture, text and developer tools. Files stay on your device. No account, no tracking."
-    ld = json_ld(ORG, {"@type": "WebSite", "@id": f"{BASE_URL}/#website", "url": f"{BASE_URL}/", "name": "Screenside", "inLanguage": "en-CA", "publisher": {"@id": ORG["@id"]}},
-                 {"@type": "WebApplication", "@id": f"{BASE_URL}/#app", "name": "Screenside", "url": f"{BASE_URL}/", "description": desc, "applicationCategory": "UtilitiesApplication", "operatingSystem": "Any",
-                  "browserRequirements": "A current version of Chrome, Edge, Firefox or Safari", "isAccessibleForFree": True, "offers": FREE, "license": "https://www.gnu.org/licenses/agpl-3.0.html",
+    directory = "".join(f'<li><a href="{base()}/{t["id"]}/">{ESC(t["name"])}</a></li>' for t in ALL_TOOLS)
+    title = T("Free PDF tools that run in your browser, no upload | Screenside")
+    desc = T("{n} free tools to merge, split, compress, convert, sign, redact and OCR PDFs, plus picture, text and developer tools. Files stay on your device. No account, no tracking.").format(n=len(ALL_TOOLS))
+    ld = json_ld(ORG, {"@type": "WebSite", "@id": f"{base()}/#website", "url": f"{base()}/", "name": "Screenside", "inLanguage": LOCALES[LANG], "publisher": {"@id": ORG["@id"]}},
+                 {"@type": "WebApplication", "@id": f"{base()}/#app", "name": "Screenside", "url": f"{base()}/", "description": desc, "applicationCategory": "UtilitiesApplication", "operatingSystem": "Any",
+                  "browserRequirements": T("A current version of Chrome, Edge, Firefox or Safari"), "inLanguage": LOCALES[LANG], "isAccessibleForFree": True, "offers": FREE, "license": "https://www.gnu.org/licenses/agpl-3.0.html",
                   "featureList": [t["name"] for t in ALL_TOOLS], "publisher": {"@id": ORG["@id"]}})
     icon = "data:image/svg+xml;base64," + base64.b64encode((root / "favicon.svg").read_bytes()).decode()
     ext = 'target="_blank" rel="noopener noreferrer"'
     for mark, value in {
-        "<!--META-->": f'<title>{ESC(title)}</title>\n<meta name="description" content="{ESC(desc)}">\n<link rel="canonical" href="{BASE_URL}/">\n{social(title, desc, BASE_URL + "/")}\n{ld}\n<link rel="icon" type="image/svg+xml" href="{icon}">',
+        "<!--META-->": f'<title>{ESC(title)}</title>\n<meta name="description" content="{ESC(desc)}">\n<link rel="canonical" href="{base()}/">\n{alternates("/")}\n{social(title, desc, base() + "/")}\n{ld}\n<link rel="icon" type="image/svg+xml" href="{icon}">',
         "<!--PILLS-->": "\n      ".join(pills), "<!--TOOLS-->": "\n      ".join(sections), "<!--DIRECTORY-->": directory,
-        "<!--KOFI-->": f'<div><h3>Support, if you like</h3><p>Screenside is free and stays free. If it saved you time, you can <a href="{ESC(site["kofi"])}" {ext}>leave a tip on Ko-fi</a>. This is entirely optional and unlocks nothing.</p></div>' if site.get("kofi") else "",
+        "<!--KOFI-->": f'<div><h3>{T("Support, if you like")}</h3><p>' + T("Screenside is free and stays free. If it saved you time, you can {link}leave a tip on Ko-fi</a>. This is entirely optional and unlocks nothing.").format(link=f'<a href="{ESC(site["kofi"])}" {ext}>') + f'</p></div>' if site.get("kofi") else "",
         # after the home screen, so the page can be read before the typefaces have arrived
         "<!--FONTS-->": "<style>\n" + font_css(lambda f: "data:font/woff2;base64," + base64.b64encode((vendor / "fonts" / f).read_bytes()).decode()) + "\n</style>",
-        "<!--SOURCE-->": f'<a href="{ESC(site["source"])}" {ext}>Source code (GNU AGPL v3)</a>' if site.get("source") else "",
+        "<!--SWITCH-->": switch_link(base("fr" if LANG == "en" else "en") + "/", extra=' id="otherLang"'),
+        "<!--SOURCE-->": f'<a href="{ESC(site["source"])}" {ext}>{T("Source code (GNU AGPL v3)")}</a>' if site.get("source") else "",
     }.items():
         check(html.count(mark) == 1, f"head.html: {mark} must appear exactly once")
         html = html.replace(mark, value)
@@ -646,25 +706,27 @@ def home_page(html):
 
 
 def build_crawl_files(tools):
-    write_page("robots.txt", f"User-agent: *\nAllow: /\n\nSitemap: {BASE_URL}/sitemap.xml\n")
-    urls = [f"{BASE_URL}/"] + [f"{BASE_URL}/{p}/" for p in STATIC_PAGES] + [f'{BASE_URL}/{t["id"]}/' for t in tools]
-    lines = ['<?xml version="1.0" encoding="UTF-8"?>', '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">']
-    for u in urls:
-        lines.append(f"  <url><loc>{html_mod.escape(u)}</loc><lastmod>{site['updated']}</lastmod></url>")
+    write_page("robots.txt", f"User-agent: *\nAllow: /\n\nSitemap: {SITE_URL}/sitemap.xml\n")
+    paths = ["/"] + [f"/{p}/" for p in STATIC_PAGES] + [f'/{t["id"]}/' for t in tools]
+    lines = ['<?xml version="1.0" encoding="UTF-8"?>', '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" xmlns:xhtml="http://www.w3.org/1999/xhtml">']
+    for lang in LOCALES:
+        for p in paths:
+            pair = "".join(f'<xhtml:link rel="alternate" hreflang="{LOCALES[x]}" href="{base(x)}{p}"/>' for x in LOCALES)
+            lines.append(f"  <url><loc>{base(lang)}{p}</loc><lastmod>{site['updated']}</lastmod>{pair}</url>")
     lines.append("</urlset>\n")
     write_page("sitemap.xml", "\n".join(lines))
     # a plain summary for AI assistants and answer engines
-    out = ["# Screenside", "", f"> {len(tools)} free PDF, image, text and developer tools that run entirely in the browser. Files are opened and changed on the visitor's own device and are never uploaded. No account, no cookies, no tracking. Open source under the AGPL-3.0. Works offline as a single HTML file.", "",
+    out = ["# Screenside", "", f"> {len(tools)} free PDF, image, text and developer tools that run entirely in the browser. Files are opened and changed on the visitor's own device and are never uploaded. No account, no cookies, no tracking. Open source under the AGPL-3.0. Works offline as a single HTML file. The whole site is also in French at {SITE_URL}/fr/, with the same page names.", "",
            "Screenside is made by Screenside Signals, an independent studio in New Brunswick, Canada.", ""]
     for cat, (title, _) in CAT_TITLES.items():
-        out += [f"## {title}", ""] + [f'- [{t["name"]}]({BASE_URL}/{t["id"]}/): {t["desc"]}' for t in tools if t["cat"] == cat] + [""]
-    out += ["## About", ""] + [f"- [{n}]({BASE_URL}/{p}/)" for n, p in (("About", "about"), ("Privacy policy", "privacy"), ("Terms of use", "terms"), ("Accessibility statement", "accessibility"))] + [f'- [Source code]({site["source"]})', ""]
+        out += [f"## {title}", ""] + [f'- [{t["name"]}]({SITE_URL}/{t["id"]}/): {t["desc"]}' for t in tools if t["cat"] == cat] + [""]
+    out += ["## About", ""] + [f"- [{n}]({SITE_URL}/{p}/)" for n, p in (("About", "about"), ("Privacy policy", "privacy"), ("Terms of use", "terms"), ("Accessibility statement", "accessibility"))] + [f'- [Source code]({site["source"]})', ""]
     write_page("llms.txt", "\n".join(out))
     # RFC 9116 asks for an expiry within a year: it is a year less a day after the last release date
     y, rest = int(site["updated"][:4]), site["updated"][4:]
     expires = f"{y + 1}{rest if rest != '-02-29' else '-02-28'}T00:00:00Z"
-    write_page(".well-known/security.txt", f'Contact: mailto:{"@".join(site["mail"])}\nExpires: {expires}\nPreferred-Languages: en, fr\nCanonical: {BASE_URL}/.well-known/security.txt\nPolicy: {site["source"]}/security/policy\n')
-    print(f"robots.txt, sitemap.xml ({len(urls)} URLs), llms.txt, security.txt")
+    write_page(".well-known/security.txt", f'Contact: mailto:{"@".join(site["mail"])}\nExpires: {expires}\nPreferred-Languages: en, fr\nCanonical: {SITE_URL}/.well-known/security.txt\nPolicy: {site["source"]}/security/policy\n')
+    print(f"robots.txt, sitemap.xml ({len(paths) * len(LOCALES)} URLs), llms.txt, security.txt")
 
 
 def update_readme(tools):
@@ -678,22 +740,31 @@ def update_readme(tools):
 
 def prune(tools):
     """Removes the page of a tool that no longer exists."""
-    known = {t["id"] for t in tools} | set(STATIC_PAGES) | {"licenses", "source", "node_modules", "fonts"}
-    for d in root.iterdir():
+    known = {t["id"] for t in tools} | set(STATIC_PAGES) | {"licenses", "source", "node_modules", "fonts", "fr"}
+    for d in [*root.iterdir(), *((root / "fr").iterdir() if (root / "fr").is_dir() else [])]:
         if d.is_dir() and not d.name.startswith(".") and d.name not in known and [x.name for x in d.iterdir()] == ["index.html"]:
             (d / "index.html").unlink()
             d.rmdir()
-            print(f"removed {d.name}/, which is no longer a tool")
+            print(f"removed {d.relative_to(root)}/, which is no longer a tool")
 
 
 if __name__ == "__main__":
-    ALL_TOOLS = extract_tools()
-    prune(ALL_TOOLS)
     for name in ("display.woff2", "text.woff2"):   # for the small pages; index.html carries its own copy
         (root / "fonts").mkdir(exist_ok=True)
         (root / "fonts" / name).write_bytes((vendor / "fonts" / name).read_bytes())
-    build_tool_pages(ALL_TOOLS)
-    build_static_pages(ALL_TOOLS)
-    build_crawl_files(ALL_TOOLS)
-    (root / "SHA256SUMS").write_text(build("index.html", True), encoding="utf-8")
+    sums = ""
+    for LANG in LOCALES:
+        ALL_TOOLS = extract_tools()
+        if LANG == "en":
+            prune(ALL_TOOLS)
+            build_crawl_files(ALL_TOOLS)
+            english = [(t["id"], t["cat"], t["icon"], t["accept"]) for t in ALL_TOOLS]
+        check([(t["id"], t["cat"], t["icon"], t["accept"]) for t in ALL_TOOLS] == english, "fr.json changes something other than the words of a tool")
+        build_tool_pages(ALL_TOOLS)
+        build_static_pages(ALL_TOOLS)
+        sums += build(f"{home_path()[1:]}index.html", True)
+    missing, unused = FRENCH.problems()
+    for title, found in (("has no French yet (add it to source/fr.json, or list it there under \"same\")", missing), ("is in source/fr.json but no longer in the code", unused)):
+        check(not found, f"{len(set(found))} text(s) where the English {title}:\n  " + "\n  ".join(sorted(set(found))))
+    (root / "SHA256SUMS").write_text(sums, encoding="utf-8")
     update_readme(ALL_TOOLS)

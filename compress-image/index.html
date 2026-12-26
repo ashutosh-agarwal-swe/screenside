@@ -10,6 +10,9 @@
 <meta name="theme-color" content="#f5b91f" media="(prefers-color-scheme: light)">
 <meta name="theme-color" content="#14235c" media="(prefers-color-scheme: dark)">
 <link rel="canonical" href="https://screenside.ca/compress-image/">
+<link rel="alternate" hreflang="en-CA" href="https://screenside.ca/compress-image/">
+<link rel="alternate" hreflang="fr-CA" href="https://screenside.ca/fr/compress-image/">
+<link rel="alternate" hreflang="x-default" href="https://screenside.ca/compress-image/">
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="Screenside">
 <meta property="og:locale" content="en_CA">
@@ -21,7 +24,7 @@
 <meta property="og:image:height" content="630">
 <meta property="og:image:alt" content="Screenside: PDF tools that run on your side of the screen">
 <meta name="twitter:card" content="summary_large_image">
-<script type="application/ld+json">{"@context":"https://schema.org","@graph":[{"@type":"Organization","@id":"https://screenside.ca/#organization","name":"Screenside","legalName":"Screenside Signals","url":"https://screenside.ca/","logo":"https://screenside.ca/icon-512.png","email":"founder@joinscreenside.com","address":{"@type":"PostalAddress","addressRegion":"NB","addressCountry":"CA"},"sameAs":["https://github.com/ashutosh-agarwal-swe/screenside"]},{"@type":"WebApplication","@id":"https://screenside.ca/compress-image/#app","name":"Compress Image","url":"https://screenside.ca/compress-image/","description":"Make pictures smaller files by lowering quality and size, for email and upload limits.","applicationCategory":"MultimediaApplication","operatingSystem":"Any","browserRequirements":"A current version of Chrome, Edge, Firefox or Safari","isAccessibleForFree":true,"offers":{"@type":"Offer","price":"0","priceCurrency":"CAD"},"publisher":{"@id":"https://screenside.ca/#organization"}},{"@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"Screenside","item":"https://screenside.ca/"},{"@type":"ListItem","position":2,"name":"Compress Image","item":"https://screenside.ca/compress-image/"}]}]}</script>
+<script type="application/ld+json">{"@context":"https://schema.org","@graph":[{"@type":"Organization","@id":"https://screenside.ca/#organization","name":"Screenside","legalName":"Screenside Signals","url":"https://screenside.ca/","logo":"https://screenside.ca/icon-512.png","email":"founder@joinscreenside.com","address":{"@type":"PostalAddress","addressRegion":"NB","addressCountry":"CA"},"sameAs":["https://github.com/ashutosh-agarwal-swe/screenside"]},{"@type":"WebApplication","@id":"https://screenside.ca/compress-image/#app","name":"Compress Image","url":"https://screenside.ca/compress-image/","description":"Make pictures smaller files by lowering quality and size, for email and upload limits.","applicationCategory":"MultimediaApplication","operatingSystem":"Any","browserRequirements":"A current version of Chrome, Edge, Firefox or Safari","inLanguage":"en-CA","isAccessibleForFree":true,"offers":{"@type":"Offer","price":"0","priceCurrency":"CAD"},"publisher":{"@id":"https://screenside.ca/#organization"}},{"@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"Screenside","item":"https://screenside.ca/"},{"@type":"ListItem","position":2,"name":"Compress Image","item":"https://screenside.ca/compress-image/"}]}]}</script>
 <link rel="icon" href="/favicon.ico" sizes="48x48">
 <link rel="icon" href="/favicon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="/apple-touch-icon.png">
@@ -110,6 +113,7 @@ h1 { font: 800 clamp(38px, 5vw, 76px)/.92 var(--font-display); letter-spacing: -
 .foot a { color: #ffd05a; font-weight: 600; }
 .foot :focus-visible { outline-color: #ffd05a; }
 @media (max-width: 1180px) { .top .tagline { display: none; } }
+.short { display: none; }
 @media (max-width: 900px) {
   main { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto 1fr; }
   .side { padding: 14px var(--edge) 26px; }
@@ -118,7 +122,7 @@ h1 { font: 800 clamp(38px, 5vw, 76px)/.92 var(--font-display); letter-spacing: -
   .desc, .lead, .note { max-width: 64ch; }
   .work { padding: 28px var(--edge) 52px; }
 }
-@media (max-width: 480px) { .top { min-height: 52px; gap: 4px; } .top .btn { padding: 0 9px; } .brand b { font-size: 23px; } }
+@media (max-width: 480px) { .top { min-height: 52px; gap: 4px; } .top .btn { padding: 0 9px; } .brand b { font-size: 23px; } .top .about, .top .long { display: none; } .top .short { display: inline; } }
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
 </style>
 </head>
@@ -128,8 +132,9 @@ h1 { font: 800 clamp(38px, 5vw, 76px)/.92 var(--font-display); letter-spacing: -
 <header class="top">
   <a class="brand" href="/"><b>Screenside</b></a>
   <span class="tagline">Tools that run on your side of the screen</span>
+  <a class="btn" href="/fr/compress-image/" hreflang="fr-CA" lang="fr-CA" aria-label="Français"><span class="long">Français</span><span class="short">FR</span></a>
   <a class="btn" href="/">All tools</a>
-  <a class="btn" href="/about/">About</a>
+  <a class="btn about" href="/about/">About</a>
 </header>
 
 <main id="main" class="tool" style="--c: var(--c-img)">

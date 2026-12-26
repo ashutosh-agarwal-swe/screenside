@@ -12,7 +12,7 @@ const readRoot = (...p) => readFileSync(join(root, ...p), "utf8");
 const sitemap = readRoot("sitemap.xml");
 const locs = [...sitemap.matchAll(/<loc>([^<]+)<\/loc>/g)].map((m) => m[1]);
 const toolSlugs = locs
-  .filter((u) => !["", "about/", "privacy/", "terms/", "accessibility/"].includes(u.replace("https://screenside.ca/", "")))
+  .filter((u) => !["", "about/", "privacy/", "terms/", "accessibility/"].includes(u.replace(/^https:\/\/screenside\.ca\/(fr\/)?/, "")))
   .map((u) => u.replace(/^https:\/\/screenside\.ca\/|\/$/g, ""));
 
 const STUDENT_EXPECTED = new Set([
@@ -36,7 +36,9 @@ test("robots.txt and sitemap.xml list home, the four information pages and every
   assert.ok(locs.includes("https://screenside.ca/about/"));
   assert.equal(new Set(locs).size, locs.length, "sitemap URLs must be unique");
   for (const p of ["privacy", "terms", "accessibility"]) assert.ok(locs.includes(`https://screenside.ca/${p}/`), p);
-  assert.ok(toolSlugs.length >= 109, "tools must not disappear");
+  const inFrench = toolSlugs.filter((x) => x.startsWith("fr/"));
+  assert.ok(inFrench.length >= 109, "tools must not disappear");
+  assert.equal(toolSlugs.length, inFrench.length * 2, "both languages list the same tools");
   assert.match(sitemap, /<lastmod>\d{4}-\d\d-\d\d<\/lastmod>/);
 });
 
@@ -56,12 +58,16 @@ test("every tool has a small static landing page with unique title, description,
     titles.add(title);
     descs.add(desc);
     assert.ok(html.includes(`<link rel="canonical" href="https://screenside.ca/${slug}/">`), `missing canonical on ${rel}`);
-    assert.ok(html.includes(`href="/#${slug}"`), `missing /#${slug} link on ${rel}`);
-    assert.ok(html.includes("Open the tool"), `missing Open the tool CTA on ${rel}`);
+    const fr = slug.startsWith("fr/"),
+      id = slug.replace("fr/", "");
+    assert.ok(html.includes(`href="/${fr ? "fr/" : ""}#${id}"`), `missing link to #${id} on ${rel}`);
+    assert.ok(html.includes(fr ? "Ouvrir l’outil" : "Open the tool"), `missing link text on ${rel}`);
+    /* the same page in the other language */
+    assert.ok(html.includes(`href="/${fr ? "" : "fr/"}${id}/" hreflang="${fr ? "en" : "fr"}-CA"`), `missing language link on ${rel}`);
     assert.ok(html.includes("connect-src 'none'"), `missing connect-src 'none' on ${rel}`);
     assert.ok(html.includes("script-src 'none'"), `missing script-src 'none' on ${rel}`);
     const hasStudent = html.includes("https://joinscreenside.com");
-    assert.equal(hasStudent, STUDENT_EXPECTED.has(slug), `For students link mismatch on ${rel}`);
+    assert.equal(hasStudent, STUDENT_EXPECTED.has(id), `For students link mismatch on ${rel}`);
   }
 });
 
@@ -104,12 +110,20 @@ test("public contact address uses owner domain with no university email", () => 
   assert.ok(!readRoot("about", "index.html").includes("Ashutosh Agarwal"));
 });
 
-test("SHA256SUMS matches index.html", () => {
-  const sums = readRoot("SHA256SUMS").trim();
-  const [expected, file] = sums.split(/\s+/);
-  assert.equal(file, "index.html");
-  const actual = createHash("sha256")
-    .update(readFileSync(join(root, "index.html")))
-    .digest("hex");
-  assert.equal(actual, expected);
+test("SHA256SUMS matches both editions of the site", () => {
+  const sums = readRoot("SHA256SUMS").trim().split("\n");
+  assert.deepEqual(
+    sums.map((l) => l.split(/\s+/)[1]),
+    ["index.html", "fr/index.html"],
+  );
+  for (const line of sums) {
+    const [expected, file] = line.split(/\s+/);
+    assert.equal(
+      createHash("sha256")
+        .update(readFileSync(join(root, file)))
+        .digest("hex"),
+      expected,
+      file,
+    );
+  }
 });

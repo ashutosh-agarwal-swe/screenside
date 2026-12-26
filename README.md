@@ -8,6 +8,8 @@ It also has picture, text and developer tools that work the same way: convert, r
 
 **Site:** https://screenside.ca
 
+The whole site is also in French, at [screenside.ca/fr](https://screenside.ca/fr/).
+
 ## How your files are handled
 
 - Files are opened and changed on your device only. The tools have no server to send files to, no account and no tracking.
@@ -34,7 +36,7 @@ Drop a file on the home page and the list shows only the tools that can open it,
 
 ## Verify your copy
 
-The fingerprint (SHA-256) of the official `index.html` is in [`SHA256SUMS`](SHA256SUMS).
+The fingerprints (SHA-256) of the official `index.html` and of the French `fr/index.html` are in [`SHA256SUMS`](SHA256SUMS).
 
 To check a copy, compute its fingerprint and compare it with that file:
 
@@ -58,12 +60,16 @@ The site is built from the files in `source/`. You need Python 3.8 or newer and 
 python3 source/build.py
 ```
 
-This rewrites `index.html`, `SHA256SUMS`, `fonts/`, the tool and information pages, and the files for search engines. The same checkout gives the same fingerprint on every machine: a bundled library whose packed copy in `index.html` still unpacks to exactly the pinned file keeps that copy. `--fresh` packs them all again, which gives the same bytes only where Python uses stock zlib.
+This rewrites `index.html`, `fr/index.html`, `SHA256SUMS`, `fonts/`, the tool and information pages, and the files for search engines. The same checkout gives the same fingerprint on every machine: a bundled library whose packed copy in `index.html` still unpacks to exactly the pinned file keeps that copy. `--fresh` packs them all again, which gives the same bytes only where Python uses stock zlib.
 
 - `source/src/` is the application code. `source/src/pages/` holds the about, privacy, terms, accessibility and 404 pages.
 - `source/vendor/` holds the bundled libraries and the two typefaces, pinned by SHA-256 in `build.py`.
 - `source/site.json` holds the release date, the support link, the contact address and the links to related sites. Change `updated` when you release.
 - `source/package.json` only lists the bundled library versions so that GitHub can raise security alerts for them.
+
+### French
+
+The French site is built from the same source as the English one. Every French word is in [`source/fr.json`](source/fr.json) (scripts, page markup and page text) or in `source/src/pages/fr/` (about, privacy, terms and accessibility). Change the French there and build. If you add or change English text, the build stops and lists what has no French yet; [`source/i18n.py`](source/i18n.py) explains how it works.
 
 ## Tests
 

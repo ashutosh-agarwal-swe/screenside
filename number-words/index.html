@@ -4,24 +4,27 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Numbers to Words: free, no upload | Screenside</title>
-<meta name="description" content="Write numbers out in English words, as on a cheque, or convert to and from Roman numerals. Free, with no upload and no account: it runs in your browser.">
+<meta name="description" content="Write numbers out in English or French words, as on a cheque, or convert to and from Roman numerals. Free, with no upload and no account: it runs in your browser.">
 <meta name="referrer" content="no-referrer">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'none'; style-src 'unsafe-inline'; img-src 'self'; connect-src 'none'; font-src 'self'; media-src 'none'; object-src 'none'; frame-src 'none'; manifest-src 'none'; form-action 'none'; base-uri 'none'">
 <meta name="theme-color" content="#f5b91f" media="(prefers-color-scheme: light)">
 <meta name="theme-color" content="#14235c" media="(prefers-color-scheme: dark)">
 <link rel="canonical" href="https://screenside.ca/number-words/">
+<link rel="alternate" hreflang="en-CA" href="https://screenside.ca/number-words/">
+<link rel="alternate" hreflang="fr-CA" href="https://screenside.ca/fr/number-words/">
+<link rel="alternate" hreflang="x-default" href="https://screenside.ca/number-words/">
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="Screenside">
 <meta property="og:locale" content="en_CA">
 <meta property="og:title" content="Numbers to Words: free, no upload | Screenside">
-<meta property="og:description" content="Write numbers out in English words, as on a cheque, or convert to and from Roman numerals. Free, with no upload and no account: it runs in your browser.">
+<meta property="og:description" content="Write numbers out in English or French words, as on a cheque, or convert to and from Roman numerals. Free, with no upload and no account: it runs in your browser.">
 <meta property="og:url" content="https://screenside.ca/number-words/">
 <meta property="og:image" content="https://screenside.ca/og.png">
 <meta property="og:image:width" content="1200">
 <meta property="og:image:height" content="630">
 <meta property="og:image:alt" content="Screenside: PDF tools that run on your side of the screen">
 <meta name="twitter:card" content="summary_large_image">
-<script type="application/ld+json">{"@context":"https://schema.org","@graph":[{"@type":"Organization","@id":"https://screenside.ca/#organization","name":"Screenside","legalName":"Screenside Signals","url":"https://screenside.ca/","logo":"https://screenside.ca/icon-512.png","email":"founder@joinscreenside.com","address":{"@type":"PostalAddress","addressRegion":"NB","addressCountry":"CA"},"sameAs":["https://github.com/ashutosh-agarwal-swe/screenside"]},{"@type":"WebApplication","@id":"https://screenside.ca/number-words/#app","name":"Numbers to Words","url":"https://screenside.ca/number-words/","description":"Write numbers out in English words, as on a cheque, or convert to and from Roman numerals.","applicationCategory":"UtilitiesApplication","operatingSystem":"Any","browserRequirements":"A current version of Chrome, Edge, Firefox or Safari","isAccessibleForFree":true,"offers":{"@type":"Offer","price":"0","priceCurrency":"CAD"},"publisher":{"@id":"https://screenside.ca/#organization"}},{"@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"Screenside","item":"https://screenside.ca/"},{"@type":"ListItem","position":2,"name":"Numbers to Words","item":"https://screenside.ca/number-words/"}]}]}</script>
+<script type="application/ld+json">{"@context":"https://schema.org","@graph":[{"@type":"Organization","@id":"https://screenside.ca/#organization","name":"Screenside","legalName":"Screenside Signals","url":"https://screenside.ca/","logo":"https://screenside.ca/icon-512.png","email":"founder@joinscreenside.com","address":{"@type":"PostalAddress","addressRegion":"NB","addressCountry":"CA"},"sameAs":["https://github.com/ashutosh-agarwal-swe/screenside"]},{"@type":"WebApplication","@id":"https://screenside.ca/number-words/#app","name":"Numbers to Words","url":"https://screenside.ca/number-words/","description":"Write numbers out in English or French words, as on a cheque, or convert to and from Roman numerals.","applicationCategory":"UtilitiesApplication","operatingSystem":"Any","browserRequirements":"A current version of Chrome, Edge, Firefox or Safari","inLanguage":"en-CA","isAccessibleForFree":true,"offers":{"@type":"Offer","price":"0","priceCurrency":"CAD"},"publisher":{"@id":"https://screenside.ca/#organization"}},{"@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"Screenside","item":"https://screenside.ca/"},{"@type":"ListItem","position":2,"name":"Numbers to Words","item":"https://screenside.ca/number-words/"}]}]}</script>
 <link rel="icon" href="/favicon.ico" sizes="48x48">
 <link rel="icon" href="/favicon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="/apple-touch-icon.png">
@@ -110,6 +113,7 @@ h1 { font: 800 clamp(38px, 5vw, 76px)/.92 var(--font-display); letter-spacing: -
 .foot a { color: #ffd05a; font-weight: 600; }
 .foot :focus-visible { outline-color: #ffd05a; }
 @media (max-width: 1180px) { .top .tagline { display: none; } }
+.short { display: none; }
 @media (max-width: 900px) {
   main { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto 1fr; }
   .side { padding: 14px var(--edge) 26px; }
@@ -118,7 +122,7 @@ h1 { font: 800 clamp(38px, 5vw, 76px)/.92 var(--font-display); letter-spacing: -
   .desc, .lead, .note { max-width: 64ch; }
   .work { padding: 28px var(--edge) 52px; }
 }
-@media (max-width: 480px) { .top { min-height: 52px; gap: 4px; } .top .btn { padding: 0 9px; } .brand b { font-size: 23px; } }
+@media (max-width: 480px) { .top { min-height: 52px; gap: 4px; } .top .btn { padding: 0 9px; } .brand b { font-size: 23px; } .top .about, .top .long { display: none; } .top .short { display: inline; } }
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
 </style>
 </head>
@@ -128,15 +132,16 @@ h1 { font: 800 clamp(38px, 5vw, 76px)/.92 var(--font-display); letter-spacing: -
 <header class="top">
   <a class="brand" href="/"><b>Screenside</b></a>
   <span class="tagline">Tools that run on your side of the screen</span>
+  <a class="btn" href="/fr/number-words/" hreflang="fr-CA" lang="fr-CA" aria-label="Français"><span class="long">Français</span><span class="short">FR</span></a>
   <a class="btn" href="/">All tools</a>
-  <a class="btn" href="/about/">About</a>
+  <a class="btn about" href="/about/">About</a>
 </header>
 
 <main id="main" class="tool" style="--c: var(--c-text)">
   <div class="side"><div class="side-in">
     <a class="crumb" href="/">&larr; All 109 tools</a>
     <h1>Numbers to Words</h1>
-    <p class="desc">Write numbers out in English words, as on a cheque, or convert to and from Roman numerals.</p>
+    <p class="desc">Write numbers out in English or French words, as on a cheque, or convert to and from Roman numerals.</p>
     <a class="btn primary big" href="/#number-words">Open the tool</a>
   </div></div>
   <div class="work">

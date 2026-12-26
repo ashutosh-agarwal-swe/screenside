@@ -57,7 +57,10 @@ def page_is_genuine():
         have, said, repo = hashlib.sha256(body).hexdigest(), sums.decode().split()[0], (root / "SHA256SUMS").read_text().split()[0]
         if status == 200 and have == said == repo:
             need(wait < 5, f"right page, but {wait:.1f} s to the first byte")
-            return f"{have[:16]}…, {len(body) / 1e6:.1f} MB, first byte after {wait * 1000:.0f} ms"
+            fr_said = next(line.split()[0] for line in sums.decode().splitlines() if line.endswith(" fr/index.html"))
+            status, french, _ = get(f"{BASE}/fr/")
+            need(status == 200 and hashlib.sha256(french).hexdigest() == fr_said, f"/fr/ answers {status} and does not match its fingerprint")
+            return f"{have[:16]}…, and the French one too, {len(body) / 1e6:.1f} MB, first byte after {wait * 1000:.0f} ms"
         if i < 3 and LIVE:
             time.sleep(90)
     raise RuntimeError(f"status {status}; served {have}, SHA256SUMS online says {said}, the repository says {repo}")
@@ -67,11 +70,14 @@ def page_answers():
     t = time.monotonic()
     with urllib.request.urlopen(urllib.request.Request(f"{BASE}/", method="HEAD", headers={"accept-encoding": "gzip"}), timeout=60) as r:
         need(r.status == 200, f"answers {r.status}")
-    return f"answers after {(time.monotonic() - t) * 1000:.0f} ms (fingerprint not checked in a quick run)"
+    wait = time.monotonic() - t
+    with urllib.request.urlopen(urllib.request.Request(f"{BASE}/fr/", method="HEAD", headers={"accept-encoding": "gzip"}), timeout=60) as r:
+        need(r.status == 200, f"/fr/ answers {r.status}")
+    return f"answers after {wait * 1000:.0f} ms, and so does the French one (fingerprint not checked in a quick run)"
 
 
 def pages():
-    for p in ("about/", "privacy/", "terms/", "merge/", "sitemap.xml", "robots.txt", "og.png", "favicon.ico"):
+    for p in ("about/", "privacy/", "terms/", "merge/", "fr/about/", "fr/merge/", "sitemap.xml", "robots.txt", "og.png", "og-fr.png", "favicon.ico"):
         status, body, _ = get(f"{BASE}/{p}")
         need(status == 200 and body, f"/{p} answers {status}")
     status, body, _ = get(f"{BASE}/no-such-page-{int(time.time())}")

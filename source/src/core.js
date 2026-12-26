@@ -98,7 +98,9 @@ const ICON = {
   back: "M11 6l-6 6 6 6M5 12h14",
 };
 const ic = (n) => `<svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="${ICON[n] || ICON.file}"/></svg>`;
-const fmtSize = (n) => (n > 1048576 ? (n / 1048576).toFixed(n > 10485760 ? 0 : 1) + " MB" : Math.max(1, Math.round(n / 1024)) + " KB");
+/* a number with a fixed count of decimals */
+const dec = (n, places) => n.toLocaleString("en-US", { minimumFractionDigits: places, maximumFractionDigits: places, useGrouping: false });
+const fmtSize = (n) => (n > 1048576 ? dec(n / 1048576, n > 10485760 ? 0 : 1) + " MB" : Math.max(1, Math.round(n / 1024)) + " KB");
 const baseName = (n) => n.replace(/\.[^.]+$/, "");
 const extOf = (n) => (n.match(/\.([^.]+)$/)?.[1] || "").toLowerCase();
 const sleep0 = () => new Promise((r) => setTimeout(r));
@@ -234,7 +236,26 @@ const canvasBlob = (cv, type = "image/png", q) => new Promise((r) => cv.toBlob(r
 const canvasBytes = async (cv, type, q) => new Uint8Array(await (await canvasBlob(cv, type, q)).arrayBuffer());
 
 function parseRanges(s, n) {
-  s = (s || "").trim().toLowerCase();
+  /* the French words work on both sites */
+  const french = {
+    toutes: "all",
+    tout: "all",
+    impaires: "odd",
+    impaire: "odd",
+    impairs: "odd",
+    impair: "odd",
+    paires: "even",
+    paire: "even",
+    pairs: "even",
+    pair: "even",
+    derniere: "last",
+  };
+  s = (s || "")
+    .trim()
+    .toLowerCase()
+    .normalize("NFD")
+    .replace(/\p{M}/gu, "")
+    .replace(/[a-z]+/g, (w) => french[w] || w);
   if (!s || s === "all") return [...Array(n).keys()];
   const out = [],
     parts = s
@@ -496,7 +517,8 @@ async function* bundledPages(file) {
       yield canvasOf(f.width, f.height, rgba);
     }
   } catch (e) {
-    if (/too large|flattened|no size|cannot read/.test(e.message)) throw e;
+    /* messages written here start with the name of the file; anything else comes from a decoder */
+    if (e.message.startsWith(file.name)) throw e;
     throw new Error(`${file.name} could not be read. It may be damaged or use a kind of ${ext.toUpperCase()} this page does not support.`);
   }
 }

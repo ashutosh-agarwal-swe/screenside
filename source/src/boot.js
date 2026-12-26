@@ -10,6 +10,7 @@ App.go = () => {
   TV.job = null;
   TV.busy = false;
   TV.gen++; /* whatever the previous tool was still doing no longer belongs on screen */
+  for (const v of VEILS) closeVeil(v); /* the Back button can be pressed while a dialog is open */
   App.editor.release();
   let id = "home";
   try {
@@ -20,6 +21,8 @@ App.go = () => {
   App.pending = null;
   App.route = t ? id : "home";
   document.title = t ? `${t.name} | Screenside` : HOME_TITLE;
+  /* the other language opens on the same tool */
+  $("otherLang").hash = t ? id : "";
   /* moving to another screen puts a keyboard or screen reader user at its heading; the first screen is left alone */
   const moveTo = (el) => App.started && el.focus({ preventScroll: true });
   if (!t) {

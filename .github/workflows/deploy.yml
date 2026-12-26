@@ -51,7 +51,7 @@ jobs:
         uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1
       - name: What is online is what was built
         run: |
-          want=$(cut -d' ' -f1 SHA256SUMS)
+          want=$(awk '$2 == "index.html" { print $1 }' SHA256SUMS)
           for i in $(seq 1 20); do
             got=$(curl -fsSL --compressed "https://$(cat CNAME)/?v=$want" | sha256sum | cut -d' ' -f1) || got=unreachable
             [ "$got" = "$want" ] && { echo "Online: $got"; exit 0; }

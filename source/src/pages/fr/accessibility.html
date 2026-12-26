@@ -1,0 +1,27 @@
+<!-- title: Accessibilité | Screenside
+     description: Le degré d’accessibilité de Screenside, ce qui ne fonctionne pas encore et comment nous signaler un obstacle. -->
+    <h1>Accessibilité</h1>
+    <p class="updated">Dernière mise à jour : {{UPDATED}}</p>
+    <p class="lead">Screenside vise à respecter les Règles pour l’accessibilité des contenus Web (WCAG) 2.2, niveau AA. Il ne les respecte pas encore entièrement.</p>
+<!--WORK-->
+  <article class="prose">
+    <h2>Ce qui fonctionne</h2>
+    <ul>
+      <li>Chaque outil peut être ouvert, lancé et arrêté au clavier, et le focus reste où vous l’avez laissé quand la page change.</li>
+      <li>Dans l’éditeur de pages, Entrée place le texte, les rectangles, les images et les signatures, Espace passe de l’un à l’autre, les flèches les déplacent, + et - les redimensionnent et Suppr les retire.</li>
+      <li>Dans l’organisateur de pages, Alt avec la flèche gauche ou droite déplace une page, R la fait pivoter, D la duplique et Suppr la supprime.</li>
+      <li>Les résultats et les erreurs sont annoncés aux lecteurs d’écran.</li>
+      <li>Les couleurs suivent votre réglage clair ou sombre, les mouvements sont réduits si vous le demandez, et les pages fonctionnent avec un zoom de 200 % et sur un écran de 320 pixels de large.</li>
+    </ul>
+
+    <h2>Lacunes connues</h2>
+    <ul>
+      <li>Le dessin à main levée demande une souris, un stylet ou un doigt. Une signature peut plutôt être tapée ou ajoutée depuis une image, et les formes et le texte peuvent être placés au clavier.</li>
+      <li>Les pages d’un PDF sont affichées comme des images. Un lecteur d’écran ne lit pas le texte du document dans l’éditeur ni dans l’aperçu. PDF en texte donne le texte à part.</li>
+      <li>La plupart des PDF créés ici ne sont pas balisés pour les lecteurs d’écran, et fusionner ou diviser un PDF balisé lui fait perdre ses balises. Vérification de l’accessibilité d’un PDF vous dit ce que contient un fichier.</li>
+      <li>Le site a été testé automatiquement et au clavier, mais pas encore avec des personnes qui utilisent des technologies d’assistance tous les jours.</li>
+    </ul>
+
+    <h2>Signalez-nous un obstacle</h2>
+    <p>Écrivez à <a href="mailto:{{MAIL}}?subject=Accessibilite">{{MAIL}}</a> et dites quel outil est en cause et quel navigateur ou quelle technologie d’assistance vous utilisez. Nous visons une réponse dans les cinq jours ouvrables. Si vous devez convertir un fichier et qu’un outil ne fonctionne pas pour vous, dites-le et nous chercherons une autre solution.</p>
+  </article>
