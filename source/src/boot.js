@@ -75,7 +75,7 @@ $("clearSession").onclick = () => {
 };
 /* nothing is stored, so leaving by accident loses the work: the browser asks first when there is a result or an unfinished edit */
 addEventListener("beforeunload", (e) => {
-  if (App.leaving || !(TV.busy || App.editor.state.objs?.length)) return;
+  if (App.leaving || !(TV.busy || App.editor.dirty)) return;
   e.preventDefault();
 });
 for (const ev of ["dragover", "drop"])

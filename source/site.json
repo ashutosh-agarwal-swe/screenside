@@ -1,5 +1,6 @@
 {
-  "updated": "2026-12-25",
+  "updated": "2026-12-26",
+  "page_dates": { "privacy": "2026-12-26", "terms": "2026-12-25", "accessibility": "2026-12-25" },
   "kofi": "https://ko-fi.com/screenside",
   "mail": ["founder", "joinscreenside.com"],
   "source": "https://github.com/ashutosh-agarwal-swe/screenside",

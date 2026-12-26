@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Politique de confidentialité | Screenside</title>
-<meta name="description" content="Ce que Screenside recueille (rien sur vous ni sur vos fichiers), ce que l’hébergeur enregistre, comment c’est appliqué, les limites et vos droits selon la loi canadienne.">
+<meta name="description" content="Ce que Screenside recueille (rien sur vous ni sur vos fichiers), ce que l’hébergeur enregistre, comment c’est appliqué, les limites et vos droits au Canada, dans l’Union européenne et au Royaume-Uni.">
 <meta name="referrer" content="no-referrer">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'none'; style-src 'unsafe-inline'; img-src 'self'; connect-src 'none'; font-src 'self'; media-src 'none'; object-src 'none'; frame-src 'none'; manifest-src 'none'; form-action 'none'; base-uri 'none'">
 <meta name="theme-color" content="#f5b91f" media="(prefers-color-scheme: light)">
@@ -17,14 +17,14 @@
 <meta property="og:site_name" content="Screenside">
 <meta property="og:locale" content="fr_CA">
 <meta property="og:title" content="Politique de confidentialité | Screenside">
-<meta property="og:description" content="Ce que Screenside recueille (rien sur vous ni sur vos fichiers), ce que l’hébergeur enregistre, comment c’est appliqué, les limites et vos droits selon la loi canadienne.">
+<meta property="og:description" content="Ce que Screenside recueille (rien sur vous ni sur vos fichiers), ce que l’hébergeur enregistre, comment c’est appliqué, les limites et vos droits au Canada, dans l’Union européenne et au Royaume-Uni.">
 <meta property="og:url" content="https://screenside.ca/fr/privacy/">
 <meta property="og:image" content="https://screenside.ca/og-fr.png">
 <meta property="og:image:width" content="1200">
 <meta property="og:image:height" content="630">
 <meta property="og:image:alt" content="Screenside : des outils PDF qui restent de votre côté de l’écran">
 <meta name="twitter:card" content="summary_large_image">
-<script type="application/ld+json">{"@context":"https://schema.org","@graph":[{"@type":"Organization","@id":"https://screenside.ca/#organization","name":"Screenside","legalName":"Screenside Signals","url":"https://screenside.ca/","logo":"https://screenside.ca/icon-512.png","email":"founder@joinscreenside.com","address":{"@type":"PostalAddress","addressRegion":"NB","addressCountry":"CA"},"sameAs":["https://github.com/ashutosh-agarwal-swe/screenside"]},{"@type":"WebPage","@id":"https://screenside.ca/fr/privacy/","url":"https://screenside.ca/fr/privacy/","name":"Politique de confidentialité | Screenside","description":"Ce que Screenside recueille (rien sur vous ni sur vos fichiers), ce que l’hébergeur enregistre, comment c’est appliqué, les limites et vos droits selon la loi canadienne.","inLanguage":"fr-CA","dateModified":"2026-12-25","publisher":{"@id":"https://screenside.ca/#organization"}},{"@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"Screenside","item":"https://screenside.ca/"},{"@type":"ListItem","position":2,"name":"Politique de confidentialité","item":"https://screenside.ca/fr/privacy/"}]}]}</script>
+<script type="application/ld+json">{"@context":"https://schema.org","@graph":[{"@type":"Organization","@id":"https://screenside.ca/#organization","name":"Screenside","legalName":"Screenside Signals","url":"https://screenside.ca/","logo":"https://screenside.ca/icon-512.png","email":"founder@joinscreenside.com","address":{"@type":"PostalAddress","addressRegion":"NB","addressCountry":"CA"},"sameAs":["https://github.com/ashutosh-agarwal-swe/screenside"]},{"@type":"WebPage","@id":"https://screenside.ca/fr/privacy/","url":"https://screenside.ca/fr/privacy/","name":"Politique de confidentialité | Screenside","description":"Ce que Screenside recueille (rien sur vous ni sur vos fichiers), ce que l’hébergeur enregistre, comment c’est appliqué, les limites et vos droits au Canada, dans l’Union européenne et au Royaume-Uni.","inLanguage":"fr-CA","dateModified":"2026-12-26","publisher":{"@id":"https://screenside.ca/#organization"}},{"@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"Screenside","item":"https://screenside.ca/"},{"@type":"ListItem","position":2,"name":"Politique de confidentialité","item":"https://screenside.ca/fr/privacy/"}]}]}</script>
 <link rel="icon" href="/favicon.ico" sizes="48x48">
 <link rel="icon" href="/favicon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="/apple-touch-icon.png">
@@ -124,6 +124,25 @@ h1 { font: 800 clamp(38px, 5vw, 76px)/.92 var(--font-display); letter-spacing: -
 }
 @media (max-width: 480px) { .top { min-height: 52px; gap: 4px; } .top .btn { padding: 0 9px; } .brand b { font-size: 23px; } .top .about, .top .long { display: none; } .top .short { display: inline; } }
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
+/*CONTENTS: only on pages long enough to need a list of their parts */
+.toc ol { list-style: none; margin: 0; padding: 0; }
+.side .toc { align-self: stretch; border-top: 1px solid currentColor; padding-top: 10px; }
+.side .toc a { display: block; padding: 5px 0; font-size: 16px; line-height: 1.3; font-weight: 400; text-decoration: none; }
+.side .toc a:hover { text-decoration: underline; text-underline-offset: 3px; }
+.side-in:has(.toc) { max-height: calc(100vh - 44px); overflow-y: auto; }
+.side-in:has(.toc) h1 { font-size: clamp(38px, 4.2vw, 62px); margin-top: 4px; }
+.fold { display: none; }
+.fold summary { cursor: pointer; font-weight: 600; padding: 12px 14px; }
+.fold ol { padding: 0 14px 12px; }
+.fold a { display: block; padding: 6px 0; line-height: 1.3; }
+.prose h2:target { text-decoration: underline 4px var(--field); text-underline-offset: 6px; }
+@media (prefers-reduced-motion: no-preference) { html { scroll-behavior: smooth; } }
+.prose h2 { scroll-margin-top: 24px; }
+@media (max-width: 900px) {
+  .side-in:has(.toc) { max-height: none; }
+  .side .toc { display: none; }
+  .fold { display: block; background: var(--panel); border: 1px solid var(--line); border-radius: 6px; margin-bottom: -12px; }
+}
 </style>
 </head>
 <body>
@@ -140,50 +159,85 @@ h1 { font: 800 clamp(38px, 5vw, 76px)/.92 var(--font-display); letter-spacing: -
 <main id="main">
   <div class="side"><div class="side-in">
     <h1>Politique de confidentialité</h1>
-    <p class="updated">Dernière mise à jour : 25 décembre 2026</p>
+    <p class="updated">Dernière mise à jour : 26 décembre 2026</p>
     <p class="lead">Vos fichiers sont ouverts et modifiés sur votre propre appareil. Screenside ne les reçoit pas, ne sait pas qui vous êtes et ne suit pas ce que vous faites.</p>
+    <nav class="toc" aria-label="Sur cette page"><ol><li><a href="#ce-que-screenside-recueille">Ce que Screenside recueille</a></li><li><a href="#ce-que-lhebergeur-enregistre">Ce que l’hébergeur enregistre</a></li><li><a href="#quand-vous-nous-ecrivez">Quand vous nous écrivez</a></li><li><a href="#liens-vers-dautres-sites">Liens vers d’autres sites</a></li><li><a href="#comment-cest-applique">Comment c’est appliqué</a></li><li><a href="#les-limites-a-connaitre">Les limites à connaître</a></li><li><a href="#nos-regles-sur-les-renseignements-personnels">Nos règles sur les renseignements personnels</a></li><li><a href="#vos-droits">Vos droits</a></li><li><a href="#si-vous-etes-dans-lunion-europeenne-ou-au-royaume-uni">Si vous êtes dans l’Union européenne ou au Royaume-Uni</a></li><li><a href="#enfants">Enfants</a></li><li><a href="#modifications">Modifications</a></li></ol></nav>
   </div></div>
   <div class="work">
+    <details class="toc fold"><summary>Sur cette page</summary><ol><li><a href="#ce-que-screenside-recueille">Ce que Screenside recueille</a></li><li><a href="#ce-que-lhebergeur-enregistre">Ce que l’hébergeur enregistre</a></li><li><a href="#quand-vous-nous-ecrivez">Quand vous nous écrivez</a></li><li><a href="#liens-vers-dautres-sites">Liens vers d’autres sites</a></li><li><a href="#comment-cest-applique">Comment c’est appliqué</a></li><li><a href="#les-limites-a-connaitre">Les limites à connaître</a></li><li><a href="#nos-regles-sur-les-renseignements-personnels">Nos règles sur les renseignements personnels</a></li><li><a href="#vos-droits">Vos droits</a></li><li><a href="#si-vous-etes-dans-lunion-europeenne-ou-au-royaume-uni">Si vous êtes dans l’Union européenne ou au Royaume-Uni</a></li><li><a href="#enfants">Enfants</a></li><li><a href="#modifications">Modifications</a></li></ol></details>
   <article class="prose">
-    <h2>Ce que Screenside recueille</h2>
+    <h2 id="ce-que-screenside-recueille">Ce que Screenside recueille</h2>
     <p>Rien sur vous ni sur vos fichiers. Les outils n’ont ni compte, ni témoins (cookies), ni mesure d’audience, ni publicité, ni prise d’empreinte du navigateur. Rien n’est écrit dans le stockage de votre navigateur. Les fichiers, les résultats, les mots de passe et les signatures restent dans la page ouverte jusqu’à ce que vous appuyiez sur Effacer la session ou fermiez l’onglet.</p>
     <p>Il n’y a pas de bandeau sur les témoins parce qu’il n’y a aucun témoin à accepter.</p>
 
-    <h2>Ce que l’hébergeur enregistre</h2>
+    <h2 id="ce-que-lhebergeur-enregistre">Ce que l’hébergeur enregistre</h2>
     <p>Il faut bien que la page vous parvienne. Elle est hébergée par GitHub Pages, exploité par GitHub, Inc. aux États-Unis. Comme tout hébergeur, GitHub reçoit votre adresse IP quand votre navigateur demande la page. GitHub indique qu’il consigne et conserve les adresses IP des visiteurs à des fins de sécurité, qu’ils soient connectés à GitHub ou non. Screenside n’a pas accès à ces journaux. Voyez <a href="https://docs.github.com/fr/site-policy/privacy-policies/github-general-privacy-statement" target="_blank" rel="noopener noreferrer">la déclaration de confidentialité de GitHub</a>.</p>
     <p>Pour éviter cela aussi, enregistrez la page une fois et ouvrez la copie enregistrée. Elle fonctionne sans connexion Internet.</p>
 
-    <h2>Quand vous nous écrivez</h2>
-    <p>Si vous écrivez à founder@joinscreenside.com, nous recevons votre adresse et ce que vous avez écrit. Nous nous en servons pour vous répondre et pour corriger ce que vous signalez, et pour rien d’autre. La boîte de courriel est exploitée par Google en notre nom, et peut être conservée à l’extérieur du Canada. Nous supprimons les messages quand ils ne sont plus nécessaires à cette fin, et au plus tard après 24 mois. Demandez-le et nous supprimerons le vôtre plus tôt.</p>
+    <h2 id="quand-vous-nous-ecrivez">Quand vous nous écrivez</h2>
+    <p>Si vous écrivez à founder@joinscreenside.com, nous recevons votre adresse et ce que vous avez écrit. Nous nous en servons pour vous répondre et pour corriger ce que vous signalez, et pour rien d’autre. Nous ne les vendons pas, ne nous en servons pas pour faire du marketing et ne prenons aucune décision automatisée à partir d’eux. Vous choisissez si vous nous écrivez et ce que vous dites, et vous pouvez retirer votre consentement en tout temps : demandez-le et nous supprimerons vos messages.</p>
+    <p>La boîte de courriel est exploitée par Google en notre nom. Votre message peut être conservé à l’extérieur du Québec et du Canada, y compris aux États-Unis, où les autorités pourraient l’obtenir en vertu de leurs propres lois. Écrivez-nous si vous voulez en savoir plus sur la façon dont il y est protégé.</p>
+    <p>Nous supprimons les messages quand ils ne sont plus nécessaires pour vous répondre ou pour corriger ce que vous avez signalé, et au plus tard après 24 mois.</p>
     <p>Un rapport de problème préparé dans la page est écrit sur votre appareil. Il n’est envoyé que si vous le collez vous-même dans un courriel. N’envoyez pas de documents privés.</p>
 
-    <h2>Liens vers d’autres sites</h2>
+    <h2 id="liens-vers-dautres-sites">Liens vers d’autres sites</h2>
     <p>Ko-fi, GitHub, Screenside Campus et Draftboard sont des sites distincts qui ont leurs propres politiques. Rien ne leur est envoyé à moins que vous cliquiez sur un lien vers eux, et les liens ne leur disent pas de quelle page vous venez.</p>
 
-    <h2>Comment c’est appliqué</h2>
+    <h2 id="comment-cest-applique">Comment c’est appliqué</h2>
     <ul>
       <li>La page contient une politique de sécurité qui oblige votre navigateur à refuser les requêtes réseau du code de la page : téléversements, requêtes en arrière-plan, images, cadres, formulaires et sockets Web.</li>
       <li>Cette politique ne couvre pas les connexions directes entre navigateurs (WebRTC) ni les fenêtres contextuelles. La page désactive les deux avant que quoi que ce soit d’autre ne s’exécute.</li>
       <li>Le code est public, et chaque version a une empreinte que vous pouvez vérifier. Voyez <a href="https://github.com/ashutosh-agarwal-swe/screenside#verify-your-copy" target="_blank" rel="noopener noreferrer">comment vérifier votre copie</a> (en anglais).</li>
     </ul>
 
-    <h2>Les limites à connaître</h2>
+    <h2 id="les-limites-a-connaitre">Les limites à connaître</h2>
     <ul>
       <li>Aucune politique de navigateur ne peut empêcher complètement une page de se diriger elle-même vers une autre adresse. Quand le navigateur le permet, Screenside bloque cela, sauf si vous avez cliqué sur un lien. Si c’est important pour vos documents, utilisez la copie enregistrée avec votre connexion Internet coupée.</li>
       <li>Les logiciels malveillants ou les extensions de navigateur déjà présents sur votre appareil peuvent lire tout ce que vous ouvrez dans n’importe quelle page, y compris celle-ci.</li>
       <li>Une copie de Screenside sur un autre site peut avoir été modifiée. Vérifiez son empreinte avant de vous y fier.</li>
     </ul>
 
-    <h2>Vos droits</h2>
-    <p>Screenside est exploité à partir du Nouveau-Brunswick, où s’applique la Loi sur la protection des renseignements personnels et les documents électroniques (LPRPDE) du Canada. Vous pouvez demander quels renseignements personnels nous détenons sur vous, les faire corriger ou les faire supprimer. En pratique, il ne peut s’agir que des courriels que vous nous avez envoyés. Les personnes qui vivent au Québec, dans l’Union européenne, au Royaume-Uni et ailleurs peuvent avoir d’autres droits selon leurs propres lois, et nous répondons à ces demandes de la même façon. Nous répondons dans les 30 jours, sans frais.</p>
-    <p><b>Personne responsable de la protection des renseignements personnels :</b> le fondateur de Screenside, <a href="mailto:founder@joinscreenside.com?subject=Confidentialite">founder@joinscreenside.com</a>.</p>
-    <p>Si la réponse ne vous satisfait pas, vous pouvez porter plainte au <a href="https://www.priv.gc.ca/fr/" target="_blank" rel="noopener noreferrer">Commissariat à la protection de la vie privée du Canada</a> ou, au Québec, à la <a href="https://www.cai.gouv.qc.ca/" target="_blank" rel="noopener noreferrer">Commission d’accès à l’information</a>.</p>
+    <h2 id="nos-regles-sur-les-renseignements-personnels">Nos règles sur les renseignements personnels</h2>
+    <ul>
+      <li><b>Qui est responsable.</b> Le fondateur de Screenside est la personne responsable de la protection des renseignements personnels : <a href="mailto:founder@joinscreenside.com?subject=Confidentialite">founder@joinscreenside.com</a>. Cette personne approuve ces règles, répond aux demandes et tient les registres.</li>
+      <li><b>Ce que nous conservons.</b> Seulement les courriels que les gens nous envoient. Nous ne demandons rien de plus que ce qu’il faut pour répondre.</li>
+      <li><b>En cas de problème.</b> Si des renseignements personnels que nous détenons sont perdus, volés ou vus par quelqu’un qui ne devrait pas les voir, nous inscrivons l’incident dans un registre et nous agissons pour limiter le préjudice. Si l’incident peut vous causer un préjudice sérieux, nous vous avisons et nous avisons les autorités qui doivent l’être.</li>
+      <li><b>Plaintes.</b> Écrivez à l’adresse ci-dessus. Nous examinons chaque plainte et répondons par écrit dans les 30 jours.</li>
+    </ul>
 
-    <h2>Enfants</h2>
+    <h2 id="vos-droits">Vos droits</h2>
+    <p>Où que vous viviez, vous pouvez nous demander :</p>
+    <ul>
+      <li>de vous dire quels renseignements personnels nous détenons sur vous, d’où ils viennent, qui peut les voir et combien de temps nous les conservons</li>
+      <li>de vous en remettre une copie, dans un format électronique courant si vous le souhaitez</li>
+      <li>de les corriger ou de les supprimer</li>
+      <li>de cesser de les utiliser, ou d’en suspendre l’utilisation le temps de régler une question à leur sujet</li>
+    </ul>
+    <p>En pratique, il ne peut s’agir que des courriels que vous nous avez envoyés. Nous répondons par écrit dans les 30 jours, sans frais. Nous pouvons vous demander d’écrire de la même adresse, pour ne pas remettre vos messages à quelqu’un d’autre. Si nous ne pouvons pas faire ce que vous demandez, nous vous disons pourquoi.</p>
+    <p>Screenside est exploité à partir du Nouveau-Brunswick, où s’applique la Loi sur la protection des renseignements personnels et les documents électroniques (LPRPDE) du Canada. Le Québec, l’Alberta et la Colombie-Britannique ont leurs propres lois. Si notre réponse ne vous satisfait pas, vous pouvez porter plainte :</p>
+    <ul>
+      <li>au <a href="https://www.priv.gc.ca/fr/" target="_blank" rel="noopener noreferrer">Commissariat à la protection de la vie privée du Canada</a></li>
+      <li>au Québec, à la <a href="https://www.cai.gouv.qc.ca/" target="_blank" rel="noopener noreferrer">Commission d’accès à l’information</a></li>
+      <li>en Alberta, au <a href="https://oipc.ab.ca/" target="_blank" rel="noopener noreferrer">commissaire à l’information et à la protection de la vie privée de l’Alberta</a> (en anglais)</li>
+      <li>en Colombie-Britannique, au <a href="https://www.oipc.bc.ca/" target="_blank" rel="noopener noreferrer">commissaire à l’information et à la protection de la vie privée de la Colombie-Britannique</a> (en anglais)</li>
+    </ul>
+
+    <h2 id="si-vous-etes-dans-lunion-europeenne-ou-au-royaume-uni">Si vous êtes dans l’Union européenne ou au Royaume-Uni</h2>
+    <p>Screenside est conçu pour les gens au Canada et ne vise pas l’Europe, mais tout le monde peut l’ouvrir. Lorsque le Règlement général sur la protection des données (RGPD) ou sa version britannique s’applique, voici ce qu’il nous demande de dire :</p>
+    <ul>
+      <li>Le responsable du traitement est Screenside Signals, Nouveau-Brunswick, Canada, à l’adresse ci-dessus.</li>
+      <li>Nous utilisons votre courriel parce que nous avons un intérêt légitime à vous répondre et à corriger les outils (article 6, paragraphe 1, point f). Vous pouvez vous y opposer en tout temps. Vous n’êtes pas tenu de nous donner des renseignements.</li>
+      <li>La page est livrée, et l’adresse IP des visiteurs est consignée par GitHub, pour que le site soit accessible et sûr, ce qui est aussi un intérêt légitime.</li>
+      <li>Votre message est conservé au Canada, aux États-Unis ou dans un autre pays où Google garde des données. Demandez-nous les conditions qui l’y protègent.</li>
+      <li>Vous pouvez porter plainte à l’autorité de protection des données du pays où vous vivez ou travaillez ou, au Royaume-Uni, à l’<a href="https://ico.org.uk/" target="_blank" rel="noopener noreferrer">Information Commissioner</a> (en anglais).</li>
+    </ul>
+
+    <h2 id="enfants">Enfants</h2>
     <p>Les outils conviennent à tout le monde et ne recueillent rien sur personne, y compris les enfants.</p>
 
-    <h2>Modifications</h2>
-    <p>Si cette politique change, la date en haut change, et l’ancien texte reste dans <a href="https://github.com/ashutosh-agarwal-swe/screenside/commits/main/fr/privacy/index.html" target="_blank" rel="noopener noreferrer">l’historique public</a>.</p>
+    <h2 id="modifications">Modifications</h2>
+    <p>26 décembre 2026 : nous avons ajouté nos règles sur les renseignements personnels, l’endroit où les courriels sont conservés, les autorités de l’Alberta et de la Colombie-Britannique et une section pour l’Europe. Ce que nous recueillons n’a pas changé.</p>
+    <p>Si cette politique change, nous le disons ici, la date en haut change, et l’ancien texte reste dans <a href="https://github.com/ashutosh-agarwal-swe/screenside/commits/main/fr/privacy/index.html" target="_blank" rel="noopener noreferrer">l’historique public</a>.</p>
     <p>Cette politique vise les outils de screenside.ca. Screenside Campus et Draftboard ont leurs propres comptes ou serveurs et des politiques distinctes.</p>
   </article>
   </div>

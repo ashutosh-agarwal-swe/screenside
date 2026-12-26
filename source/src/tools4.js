@@ -210,7 +210,7 @@ tool({
       boxes = new Map();
     await withJs(f.bytes, async (js) => {
       for (const i of idx) {
-        progress(`Measuring page ${i + 1}…`);
+        progress(`Measuring page ${i + 1}${nth(idx, i)}…`);
         const { cv } = await renderPage(js, i + 1, { maxSide: 1000 }),
           { box } = inkOf(cv, 24);
         cv.width = cv.height = 0;
@@ -624,7 +624,7 @@ tool({
     const doc = await freshDoc(f),
       used = new Set();
     for (const x of rest) {
-      progress(`Attaching ${x.name}…`);
+      progress(`Attaching ${x.name}${nth(rest, x)}…`);
       let name = x.name;
       for (let i = 2; used.has(name); i++) name = `${baseName(x.name)}-${i}.${extOf(x.name)}`;
       used.add(name);

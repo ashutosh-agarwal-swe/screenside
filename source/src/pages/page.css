@@ -90,3 +90,22 @@ h1 { font: 800 clamp(38px, 5vw, 76px)/.92 var(--font-display); letter-spacing: -
 }
 @media (max-width: 480px) { .top { min-height: 52px; gap: 4px; } .top .btn { padding: 0 9px; } .brand b { font-size: 23px; } .top .about, .top .long { display: none; } .top .short { display: inline; } }
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
+/*CONTENTS: only on pages long enough to need a list of their parts */
+.toc ol { list-style: none; margin: 0; padding: 0; }
+.side .toc { align-self: stretch; border-top: 1px solid currentColor; padding-top: 10px; }
+.side .toc a { display: block; padding: 5px 0; font-size: 16px; line-height: 1.3; font-weight: 400; text-decoration: none; }
+.side .toc a:hover { text-decoration: underline; text-underline-offset: 3px; }
+.side-in:has(.toc) { max-height: calc(100vh - 44px); overflow-y: auto; }
+.side-in:has(.toc) h1 { font-size: clamp(38px, 4.2vw, 62px); margin-top: 4px; }
+.fold { display: none; }
+.fold summary { cursor: pointer; font-weight: 600; padding: 12px 14px; }
+.fold ol { padding: 0 14px 12px; }
+.fold a { display: block; padding: 6px 0; line-height: 1.3; }
+.prose h2:target { text-decoration: underline 4px var(--field); text-underline-offset: 6px; }
+@media (prefers-reduced-motion: no-preference) { html { scroll-behavior: smooth; } }
+.prose h2 { scroll-margin-top: 24px; }
+@media (max-width: 900px) {
+  .side-in:has(.toc) { max-height: none; }
+  .side .toc { display: none; }
+  .fold { display: block; background: var(--panel); border: 1px solid var(--line); border-radius: 6px; margin-bottom: -12px; }
+}

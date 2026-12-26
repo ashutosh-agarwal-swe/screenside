@@ -26,7 +26,7 @@ const words = (page) =>
 const SAME = [
   /^(Images|Options|Pages?|Script|Codes|Action|Version|Original|Quartile.*|Alt|Italic|Documents?|Style|Note|Signature|Orientation|Portrait|Opacity|Police|Format|Position|Max|Min|Total)$/,
   /^(Lorem Ipsum|Base64|Screenside.*|ROT13|ROT47|Atbash|camelCase|PascalCase|snake_case|CONSTANT_CASE|kebab-case|dot\.case|url-slug|@mentions)( \| Screenside)?$/,
-  /^[\W\d]*(PDF|JPG|PNG|GIF|HEX|RGB|HSL|HSV|CMYK|SHA-?\d+|MD5|WebP|BMP|TIFF|ICO|SVG|JSON|CSV|XML|YAML|UTC|Unix|A[345]|px|pt|pages?|modules)?[\W\d]*$/,
+  /^[\W\d]*(Rectangle|Ellipse|Dates|PDF|TXT|DOCX|JPG|PNG|GIF|HEX|RGB|HSL|HSV|CMYK|SHA-?\d+|MD5|WebP|BMP|TIFF|ICO|SVG|JSON|CSV|XML|YAML|UTC|Unix|A[345]|px|pt|pages?|modules)?[\W\d]*$/,
   /^OK$|^\[Page 1\]\n|^PDF\/A-\d[a-z]$|^a(-nup|-pdfa)?\.\w+$|^[A-Z]$|^(Octal|.*[ᴀ-ᴢ\u0332\u0336].*)$|@|^#[0-9a-f]{6}$|^[ac]\.pdf$|^Page \d+$|https?:|^[a-z]+\(|^\d+ (pages?|images?|minutes?)$|^[rwx-]{9}$|^[0-9a-f]{32,}$|\*\/15|^=/,
 ];
 const english = (french, theirs) => french.filter((t) => t && theirs.includes(t) && !SAME.some((re) => re.test(t)));
@@ -85,6 +85,42 @@ test("tools give the same files in French, and say so in French", { timeout: 300
     const found = english(await words(fr), await words(en));
     if (found.length) left[id] = found;
   }
+  assert.deepEqual(left, {});
+  assert.deepEqual(fr.faults, []);
+});
+
+test("the screens where a page is worked on are in French, comments and printing included", { timeout: 200000 }, async () => {
+  const left = {},
+    file = await pdf("a.pdf", ["one", "two"]),
+    both = (act) => Promise.all([act(fr), act(en)]),
+    look = async (name) => {
+      const found = english(await words(fr), await words(en));
+      if (found.length) left[name] = found;
+    };
+  for (const id of ["edit", "annotate", "sign", "redact", "crop", "reader", "comment"]) {
+    await both(async (p) => {
+      await goTool(p, id);
+      await p.setInputFiles("#toolFile", { name: file.name, mimeType: "application/pdf", buffer: Buffer.from(file.buffer) });
+      await p.waitForSelector("#v-editor.on .pg canvas");
+      if (await p.locator(".veil.open").count()) await p.keyboard.press("Escape");
+    });
+    await look(id);
+  }
+  await both(async (p) => {
+    await p.locator(".pg").first().focus();
+    await p.keyboard.press("Enter");
+    await p.locator(".cm textarea").fill("42");
+    await p.locator(".cm .cm-do .btn").first().click();
+  });
+  await look("comment and answer");
+  for (const on of [true, false]) {
+    await both(async (p) => {
+      if (on) await p.keyboard.press("Control+p");
+      await p.setChecked("#prNotes", on);
+    });
+    await look("print " + on);
+  }
+  await both((p) => p.keyboard.press("Escape"));
   assert.deepEqual(left, {});
   assert.deepEqual(fr.faults, []);
 });
@@ -188,6 +224,6 @@ test("numbers, sizes and defaults follow French Canada", async () => {
   );
   await goTool(fr, "ocr");
   await addFiles(fr, [await pdf("a.pdf", ["x"])]);
-  assert.equal(await fr.locator("#o-lang").inputValue(), "fra");
+  assert.equal(await fr.locator("#o-lang input:checked").inputValue(), "fra");
   assert.match(await fr.locator("#bench .frow").first().innerText(), /\d Ko/);
 });

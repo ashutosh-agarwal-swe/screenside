@@ -13,7 +13,7 @@ after(async () => (await b?.close(), await s?.close()));
 
 test("starts without a fault and shows every tool", async () => {
   assert.deepEqual(page.faults, []);
-  assert.ok((await page.locator(".tcard").count()) >= 109);
+  assert.ok((await page.locator(".tcard").count()) >= 110);
   assert.equal(await page.locator("#boot").count(), 0, "the loading notice must go away");
 });
 

@@ -456,7 +456,7 @@ tool({
       out = await PDFDocument.create();
     await withJs(f.bytes, async (js) => {
       for (const i of idx) {
-        progress(`Rendering page ${i + 1}…`);
+        progress(`Rendering page ${i + 1}${nth(idx, i)}…`);
         const { cv, w, h: ph } = await renderPage(js, i + 1, { scale: +o.dpi / 72 });
         const img = await out.embedJpg(await canvasBytes(lumaCanvas(cv), "image/jpeg", 0.85));
         out.addPage([w, ph]).drawImage(img, { x: 0, y: 0, width: w, height: ph });
@@ -758,7 +758,7 @@ tool({
       fixed = [];
     await withJs(f.bytes, async (js) => {
       for (const i of idx) {
-        progress(`Measuring page ${i + 1}…`);
+        progress(`Measuring page ${i + 1}${nth(idx, i)}…`);
         let { cv, w, h: ph } = await renderPage(js, i + 1, { scale: +o.dpi / 72 });
         const deg = await skewAngle(cv);
         if (deg) fixed.push([i + 1, deg]);

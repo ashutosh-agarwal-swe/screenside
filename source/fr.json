@@ -31,7 +31,8 @@
       "${file.name} is not an image this browser can read.": "${file.name} n’est pas une image que ce navigateur peut lire.",
       "${file.name} is ${bmp.width} × ${bmp.height} pixels, which is too large to convert here.": "${file.name} mesure ${bmp.width} × ${bmp.height} pixels, ce qui est trop grand pour être converti ici.",
       "Rendering page ${i} of ${js.numPages}…": "Rendu de la page ${i} sur ${js.numPages}…",
-      "Could not separate the chosen pages from the rest of this PDF.": "Impossible de séparer les pages choisies du reste de ce PDF."
+      "Could not separate the chosen pages from the rest of this PDF.": "Impossible de séparer les pages choisies du reste de ce PDF.",
+      " (${list.indexOf(x) + 1} of ${list.length})": " (${list.indexOf(x) + 1} sur ${list.length})"
     },
     "outline.js": {
       "Untitled": "Sans titre"
@@ -120,7 +121,11 @@
       "Picture: ": "Image : ",
       "needs its password": "demande son mot de passe",
       "Take the file off the sheet": "Retirer le fichier de la feuille",
-      "${n.toLocaleString()} ${word}${n === 1 ? \"\" : \"s\"}": "${n.toLocaleString(\"fr-CA\")} ${({ \"file\": [\"fichier\", \"fichiers\"], \"page\": [\"page\", \"pages\"], \"tool\": [\"outil\", \"outils\"], \"form field\": [\"champ de formulaire\", \"champs de formulaire\"], \"passage\": [\"passage\", \"passages\"], \"formula\": [\"formule\", \"formules\"], \"blank page\": [\"page blanche\", \"pages blanches\"], \"bookmark\": [\"signet\", \"signets\"], \"picture\": [\"image\", \"images\"], \"heading\": [\"titre\", \"titres\"], \"piece\": [\"morceau\", \"morceaux\"], \"hidden row\": [\"rangée masquée\", \"rangées masquées\"], \"hidden column\": [\"colonne masquée\", \"colonnes masquées\"], \"hidden table row\": [\"rangée de tableau masquée\", \"rangées de tableau masquées\"], \"hidden sheet\": [\"feuille masquée\", \"feuilles masquées\"], \"hidden slide\": [\"diapositive masquée\", \"diapositives masquées\"], \"row\": [\"rangée\", \"rangées\"], \"tile\": [\"tuile\", \"tuiles\"], \"match\": [\"occurrence\", \"occurrences\"], \"addition\": [\"ajout\", \"ajouts\"], \"removal\": [\"retrait\", \"retraits\"], \"clean copy\": [\"copie nettoyée\", \"copies nettoyées\"], \"colour\": [\"couleur\", \"couleurs\"], \"item\": [\"élément\", \"éléments\"], \"sheet\": [\"feuille\", \"feuilles\"], \"line\": [\"ligne\", \"lignes\"] })[word][n > 1 ? 1 : 0]}"
+      "${n.toLocaleString()} ${word}${n === 1 ? \"\" : \"s\"}": "${n.toLocaleString(\"fr-CA\")} ${({ \"comment\": [\"commentaire\", \"commentaires\"], \"file\": [\"fichier\", \"fichiers\"], \"page\": [\"page\", \"pages\"], \"tool\": [\"outil\", \"outils\"], \"form field\": [\"champ de formulaire\", \"champs de formulaire\"], \"passage\": [\"passage\", \"passages\"], \"formula\": [\"formule\", \"formules\"], \"blank page\": [\"page blanche\", \"pages blanches\"], \"bookmark\": [\"signet\", \"signets\"], \"picture\": [\"image\", \"images\"], \"heading\": [\"titre\", \"titres\"], \"piece\": [\"morceau\", \"morceaux\"], \"hidden row\": [\"rangée masquée\", \"rangées masquées\"], \"hidden column\": [\"colonne masquée\", \"colonnes masquées\"], \"hidden table row\": [\"rangée de tableau masquée\", \"rangées de tableau masquées\"], \"hidden sheet\": [\"feuille masquée\", \"feuilles masquées\"], \"hidden slide\": [\"diapositive masquée\", \"diapositives masquées\"], \"row\": [\"rangée\", \"rangées\"], \"tile\": [\"tuile\", \"tuiles\"], \"match\": [\"occurrence\", \"occurrences\"], \"addition\": [\"ajout\", \"ajouts\"], \"removal\": [\"retrait\", \"retraits\"], \"clean copy\": [\"copie nettoyée\", \"copies nettoyées\"], \"colour\": [\"couleur\", \"couleurs\"], \"item\": [\"élément\", \"éléments\"], \"sheet\": [\"feuille\", \"feuilles\"], \"line\": [\"ligne\", \"lignes\"] })[word][n > 1 ? 1 : 0]}",
+      "It is opened on this device. Nothing is uploaded.": "Il est ouvert sur cet appareil. Rien n’est téléversé.",
+      "Next, with this file:": "Ensuite, avec ce fichier :",
+      "No tool matches that search. Did you mean one of these?": "Aucun outil ne correspond. Cherchiez-vous l’un de ceux-ci?",
+      "Similar tools": "Outils semblables"
     },
     "convert.js": {
       "Reading page ${i} of ${js.numPages}…": "Lecture de la page ${i} sur ${js.numPages}…",
@@ -193,7 +198,6 @@
       "Merge files": "Fusionner les fichiers",
       "Add a bookmark for each file": "Ajouter un signet pour chaque fichier",
       "Bookmarks already in the files are kept either way. With this ticked, each file's own bookmarks sit under its name.": "Les signets déjà présents dans les fichiers sont conservés dans tous les cas. Si cette case est cochée, ceux de chaque fichier sont placés sous son nom.",
-      "Adding ${f.name}…": "Ajout de ${f.name}…",
       "Merged ${files.length} files into ${out.getPageCount()} pages": "${files.length} fichiers fusionnés en ${out.getPageCount()} pages",
       ". ${plural(renamed, \"form field\")} shared a name with another file's and ${renamed === 1 ? \"was\" : \"were\"} renamed so each keeps its own answer": ". ${plural(renamed, \"form field\")} ${renamed > 1 ? \"portaient le même nom que ceux\" : \"portait le même nom que celui\"} d’un autre fichier et ${renamed > 1 ? \"ont été renommés\" : \"a été renommé\"} pour que chacun garde sa réponse",
       "Split PDF": "Diviser un PDF",
@@ -264,7 +268,6 @@
       "72 dpi, screen": "72 ppp, écran",
       "150 dpi, good": "150 ppp, bonne",
       "300 dpi, print": "300 ppp, impression",
-      "Rendering page ${i + 1}…": "Rendu de la page ${i + 1}…",
       "Made ${out.length} image${out.length === 1 ? \"\" : \"s\"}": "${out.length} image${out.length > 1 ? \"s\" : \"\"} créée${out.length > 1 ? \"s\" : \"\"}",
       "PDF to JPG": "PDF en JPG",
       "Save each page as a JPG picture.": "Enregistrez chaque page en image JPG.",
@@ -319,7 +322,6 @@
       "Include hidden text, rows, columns, sheets and slides": "Inclure le texte, les lignes, les colonnes, les feuilles et les diapositives masqués",
       "Word, Excel, PowerPoint and OpenDocument files can hold content marked hidden. It is left out unless you tick this.": "Les fichiers Word, Excel, PowerPoint et OpenDocument peuvent contenir des éléments masqués. Ils sont laissés de côté, sauf si vous cochez cette case.",
       "Make the PDF anyway, leaving out what is too large": "Créer quand même le PDF, sans ce qui est trop volumineux",
-      "Converting ${f.name}…": "Conversion de ${f.name}…",
       "${f.name} is too large to convert completely. This would be left out: ${R.cut.join(\"; \")}. Tick \"Make the PDF anyway\" to get a PDF without it.": "${f.name} est trop volumineux pour être converti en entier. Ceci serait laissé de côté : ${R.cut.join(\"; \")}. Cochez « Créer quand même le PDF » pour obtenir un PDF sans ces éléments.",
       "left out for size: ${R.cut.join(\"; \")}": "laissé de côté à cause de la taille : ${R.cut.join(\"; \")}",
       "left out": "laissé de côté",
@@ -406,7 +408,6 @@
       "Add text, shapes, pictures and freehand marks on top of the pages.": "Ajoutez du texte, des formes, des images et des traits à main levée par-dessus les pages.",
       "Adds content on top of the page. Existing text is covered with the whiteout tool, not rewritten.": "Ajoute du contenu par-dessus la page. Le texte existant est couvert avec le correcteur, il n’est pas réécrit.",
       "Highlight, draw and write notes on a PDF.": "Surlignez, dessinez et écrivez des notes sur un PDF.",
-      "Open and read a PDF, with zoom.": "Ouvrez et lisez un PDF, avec zoom.",
       "Crop PDF": "Rogner un PDF",
       "Drag a box around what to keep and hide the rest from view.": "Tracez un cadre autour de ce que vous gardez et masquez le reste.",
       "Cropping only changes the visible area. The content outside the box stays in the file and anyone can bring it back. To remove it for good, use Redact PDF.": "Rogner change seulement la zone visible. Ce qui est hors du cadre reste dans le fichier et n’importe qui peut le faire réapparaître. Pour le retirer pour de bon, utilisez Caviarder un PDF.",
@@ -487,7 +488,15 @@
       "-protected": "-protégé",
       "-filled": "-rempli",
       "-numbered": "-numéroté",
-      "hwp hwpx hancom hangul 한글 한컴 korean": "coréen hwp hwpx hancom hangul 한글 한컴 korean"
+      "hwp hwpx hancom hangul 한글 한컴 korean": "coréen hwp hwpx hancom hangul 한글 한컴 korean",
+      "Adding ${f.name}${nth(files, f)}…": "Ajout de ${f.name}${nth(files, f)}…",
+      "Converting ${f.name}${nth(files, f)}…": "Conversion de ${f.name}${nth(files, f)}…",
+      "Rendering page ${i + 1}${nth(idx, i)}…": "Rendu de la page ${i + 1}${nth(idx, i)}…",
+      "Comment on PDF": "Commenter un PDF",
+      "Comments are saved the standard way, so Acrobat and other PDF readers can show and answer them. If the PDF carries a certificate signature, saving a change makes that signature invalid.": "Les commentaires sont enregistrés de la façon standard : Acrobat et d’autres lecteurs PDF peuvent les afficher et y répondre. Si le PDF porte une signature par certificat, toute modification enregistrée rend cette signature invalide.",
+      "Leave comments in the margin or on highlighted words, and read and answer the ones already there.": "Laissez des commentaires dans la marge ou sur des mots surlignés, lisez ceux qui s’y trouvent déjà et répondez-y.",
+      "Marks become part of the page. For comments that other people can answer, use Comment on PDF.": "Les marques font partie de la page. Pour des commentaires auxquels d’autres peuvent répondre, utilisez Commenter un PDF.",
+      "Open, read and print a PDF, with or without its comments.": "Ouvrez, lisez et imprimez un PDF, avec ou sans ses commentaires."
     },
     "tools2.js": {
       "Repair a Two-Sided Scan": "Réparer une numérisation recto verso",
@@ -515,7 +524,6 @@
       "If shrinking pictures is not enough, turn whole pages into pictures": "Si réduire les images ne suffit pas, transformer les pages entières en images",
       "Last resort. It usually gets much smaller, but text can no longer be selected or searched, and fine print gets softer.": "En dernier recours. Le fichier devient en général beaucoup plus petit, mais on ne peut plus sélectionner le texte ni y chercher, et les petits caractères sont moins nets.",
       "Enter the largest file size the website allows, for example 4.": "Écrivez la taille maximale que le site accepte, par exemple 4.",
-      "Adding ${f.name}…": "Ajout de ${f.name}…",
       "Nothing had to be changed": "Rien n’a dû être modifié",
       "Too large at ${decSize(best.length)}. Shrinking pictures, step ${k + 1} of ${FIT_STEPS.length}…": "Trop lourd à ${decSize(best.length)}. Réduction des images, étape ${k + 1} sur ${FIT_STEPS.length}…",
       "Pictures were shrunk (step ${k + 1} of ${FIT_STEPS.length}); text is still selectable": "Les images ont été réduites (étape ${k + 1} sur ${FIT_STEPS.length}); le texte reste sélectionnable",
@@ -595,7 +603,8 @@
       "Nothing found by any of the ${checks.length} checks": "Les ${checks.length} vérifications n’ont rien trouvé",
       "-privacy-report": "-rapport-confidentialité",
       "-two-sided": "-recto-verso",
-      "${baseName(files[0].name)}-fit.pdf": "${baseName(files[0].name)}-ajusté.pdf"
+      "${baseName(files[0].name)}-fit.pdf": "${baseName(files[0].name)}-ajusté.pdf",
+      "Adding ${f.name}${nth(files, f)}…": "Ajout de ${f.name}${nth(files, f)}…"
     },
     "tools3.js": {
       "Title": "Titre",
@@ -650,7 +659,6 @@
       "Grayscale PDF": "PDF en niveaux de gris",
       "Turn a colour PDF into shades of grey, for printing without colour ink.": "Passez un PDF en couleurs aux nuances de gris, pour imprimer sans encre de couleur.",
       "Convert to greyscale": "Convertir en niveaux de gris",
-      "Rendering page ${i + 1}…": "Rendu de la page ${i + 1}…",
       "Greyscaled ${idx.length} page${idx.length === 1 ? \"\" : \"s\"}. Each is now a picture: text can no longer be selected or searched": "${idx.length} page${idx.length > 1 ? \"s\" : \"\"} en niveaux de gris. Chacune est maintenant une image : on ne peut plus sélectionner le texte ni y chercher",
       "Stamp Pages": "Tamponner les pages",
       "Print the same text on every page, with an automatic counter — Bates numbers, case names, dates.": "Imprimez le même texte sur chaque page, avec un compteur automatique : numéros Bates, noms de dossier, dates.",
@@ -703,7 +711,6 @@
       "Straighten pages that were scanned or photographed at a slight tilt.": "Redressez des pages numérisées ou photographiées légèrement de travers.",
       "Finds each page's tilt by eye (up to about 4 degrees) and re-renders it straightened. Every page becomes a picture, so text can no longer be selected or searched.": "Repère l’inclinaison de chaque page (jusqu’à environ 4 degrés) et la refait bien droite. Chaque page devient une image, donc on ne peut plus sélectionner le texte ni y chercher.",
       "Straighten pages": "Redresser les pages",
-      "Measuring page ${i + 1}…": "Mesure de la page ${i + 1}…",
       "Straightened ${list}": "Pages redressées : ${list}",
       "No tilt found — pages already look straight": "Aucune inclinaison trouvée : les pages semblent déjà droites",
       "Letter": "Lettre",
@@ -755,7 +762,9 @@
       "-resized": "-redimensionné",
       "-booklet": "-livret",
       "-metadata": "-métadonnées",
-      "-file-report": "-rapport-fichier"
+      "-file-report": "-rapport-fichier",
+      "Rendering page ${i + 1}${nth(idx, i)}…": "Rendu de la page ${i + 1}${nth(idx, i)}…",
+      "Measuring page ${i + 1}${nth(idx, i)}…": "Mesure de la page ${i + 1}${nth(idx, i)}…"
     },
     "pdfa.js": {
       "The bundled PDF/A converter is not the expected build.": "Le convertisseur PDF/A inclus n’est pas la version attendue.",
@@ -959,7 +968,34 @@
       "-cropped": "-rogné",
       "-redacted": "-caviardé",
       "-signed": "-signé",
-      "-annotated": "-annoté"
+      "-annotated": "-annoté",
+      "${COMMENT_KINDS[o.kind]}, no words": "${COMMENT_KINDS[o.kind]}, sans texte",
+      "Answer": "Répondre",
+      "Click on a page to comment there, or pick the highlighter and drag across words. The comments are listed beside the pages.": "Cliquez sur une page pour y laisser un commentaire, ou prenez le surligneur et glissez sur des mots. La liste des commentaires est à côté des pages.",
+      "Comment on a spot": "Commenter un endroit",
+      "Highlight words and comment": "Surligner des mots et commenter",
+      "Comments": "Commentaires",
+      "Comments (${list.length})": "Commentaires (${list.length})",
+      "Copy all as text": "Tout copier en texte",
+      "Every comment was removed": "Tous les commentaires ont été retirés",
+      "Keep it": "Conserver",
+      "Leaves the file when you save, with its answers.": "Quittera le fichier à l’enregistrement, avec ses réponses.",
+      "No comments yet. Click on the page where you want to say something.": "Aucun commentaire. Cliquez sur la page à l’endroit que vous voulez commenter.",
+      "No name": "Sans nom",
+      "Optional": "Facultatif",
+      "Page ${go.page + 1}": "Page ${go.page + 1}",
+      "Page ${o.page + 1}. ${line(o)}": "Page ${o.page + 1}. ${line(o)}",
+      "Save comments": "Enregistrer les commentaires",
+      "Saved with ${plural(n, \"comment\")}": "Enregistré avec ${plural(n, \"comment\")}",
+      "This comment has no words yet. Write it, or delete it.": "Ce commentaire est vide. Écrivez-le ou supprimez-le.",
+      "Write your answer": "Écrivez votre réponse",
+      "Write your comment": "Écrivez votre commentaire",
+      "Write your comment, or leave only the highlight": "Écrivez votre commentaire, ou laissez seulement le surlignage",
+      "You": "Vous",
+      "Your name, shown on your comments": "Votre nom, affiché sur vos commentaires",
+      "Comment selected: ${o.text || o.said || COMMENT_KINDS[o.kind] || \"no words yet\"}. Enter goes to it in the list, Delete removes it.": "Commentaire choisi : ${o.text || o.said || COMMENT_KINDS[o.kind] || \"sans texte\"}. Entrée y mène dans la liste, Suppr l’efface.",
+      "Print": "Imprimer",
+      "Print (Ctrl+P)": "Imprimer (Ctrl+P)"
     },
     "organize.js": {
       "Finish": "Terminer",
@@ -1046,7 +1082,6 @@
       "Same cut on every page": "Même coupe sur chaque page",
       "Keeps the text in the same place from page to page. Untick to fit each page on its own.": "Garde le texte au même endroit d’une page à l’autre. Décochez pour ajuster chaque page séparément.",
       "Pages to trim": "Pages à traiter",
-      "Measuring page ${i + 1}…": "Mesure de la page ${i + 1}…",
       "These pages look empty, so there is no content to trim to.": "Ces pages semblent vides, donc il n’y a pas de contenu autour duquel couper.",
       "The content already reaches the edges of the page, so there is no margin to trim.": "Le contenu touche déjà les bords de la page, donc il n’y a pas de marge à couper.",
       "Trimmed ${plural(cut, \"page\")}": "${plural(cut, \"page\")} coupée${cut > 1 ? \"s\" : \"\"}",
@@ -1114,7 +1149,6 @@
       "The PDF first, then the files to attach": "Le PDF d’abord, puis les fichiers à joindre",
       "Attach files": "Joindre les fichiers",
       "Put the PDF that will carry the attachments first in the list. It cannot be locked or damaged.": "Placez en tête de liste le PDF qui portera les pièces jointes. Il ne peut être ni verrouillé ni endommagé.",
-      "Attaching ${x.name}…": "Ajout de ${x.name}…",
       "Attached ${plural(rest.length, \"file\")}": "${plural(rest.length, \"file\")} joint${rest.length > 1 ? \"s\" : \"\"}",
       "Reading page ${i} of ${js.numPages}…": "Lecture de la page ${i} sur ${js.numPages}…",
       "PDF to Markdown or HTML": "PDF en Markdown ou HTML",
@@ -1183,7 +1217,9 @@
       "clean remove javascript scripts attachments comments hidden metadata privacy publish safe": "nettoyer retirer scripts pièces jointes commentaires cachées métadonnées confidentialité publier clean remove javascript scripts attachments comments hidden metadata privacy publish safe",
       "embed attachment spreadsheet source data invoice": "pièce jointe tableur données facture embed attachment spreadsheet source data invoice",
       "md web page text extract notes ai llm": "page web texte extraire notes ia md web page text extract notes ai llm",
-      "wcag pdf/ua section 508 aoda ada screen reader tagged alt text language": "lecteur d'écran balisé texte de remplacement langue wcag pdf/ua section 508 aoda ada screen reader tagged alt text language"
+      "wcag pdf/ua section 508 aoda ada screen reader tagged alt text language": "lecteur d'écran balisé texte de remplacement langue wcag pdf/ua section 508 aoda ada screen reader tagged alt text language",
+      "Measuring page ${i + 1}${nth(idx, i)}…": "Mesure de la page ${i + 1}${nth(idx, i)}…",
+      "Attaching ${x.name}${nth(rest, x)}…": "Ajout de ${x.name}${nth(rest, x)}…"
     },
     "textdev.js": {
       "Text": "Texte",
@@ -1643,7 +1679,6 @@
       "See the camera, date and GPS location hidden in a photo, and save a copy without them.": "Voyez l’appareil, la date et la position GPS cachés dans une photo, et enregistrez une copie sans eux.",
       "JPG and PNG copies keep every pixel exactly: only the hidden details are cut out. A JPG whose camera rotation is stored in those details, and other kinds of picture, are redrawn instead.": "Les copies JPG et PNG gardent chaque pixel exactement : seuls les détails cachés sont retirés. Un JPG dont la rotation est enregistrée dans ces détails, et les autres types d’images, sont redessinés.",
       "Remove details": "Retirer les détails",
-      "Reading ${f.name}…": "Lecture de ${f.name}…",
       "Location": "Position",
       "No camera details found to show. Copies are saved without any hidden details.": "Aucun détail d’appareil photo à montrer. Les copies sont enregistrées sans aucun détail caché.",
       "Watermark Image": "Filigrane sur une image",
@@ -1753,7 +1788,8 @@
       "merge join side by side collage grid stitch": "fusionner joindre réunir côte à côte grille photo merge join side by side collage grid stitch",
       "grid tiles slice instagram carousel pieces": "grille tuiles couper morceaux carrousel grid tiles slice instagram carousel pieces",
       "qr barcode link wifi url scan": "code-barres lien qr barcode link wifi url scan",
-      "${baseName(f.name)}-clean.${ex ? \"jpg\" : data[0] === 0x89 ? \"png\" : keepFmt(f.name)}": "${baseName(f.name)}-nettoyé.${ex ? \"jpg\" : data[0] === 0x89 ? \"png\" : keepFmt(f.name)}"
+      "${baseName(f.name)}-clean.${ex ? \"jpg\" : data[0] === 0x89 ? \"png\" : keepFmt(f.name)}": "${baseName(f.name)}-nettoyé.${ex ? \"jpg\" : data[0] === 0x89 ? \"png\" : keepFmt(f.name)}",
+      "Reading ${f.name}${nth(files, f)}…": "Lecture de ${f.name}${nth(files, f)}…"
     },
     "boot.js": {
       "There is no tool called \"${id.slice(0, 40)}\". Here is the full list.": "Il n’y a pas d’outil nommé « ${id.slice(0, 40)} ». Voici la liste complète.",
@@ -1771,6 +1807,32 @@
     "build.py": {
       "Waiting for the rest of the page to arrive. This tool needs a part that is still downloading…": "En attente du reste de la page. Cet outil a besoin d’une partie encore en téléchargement…",
       "This page did not finish downloading, so the part this tool needs is missing. Check your connection and reload the page.": "Cette page n’a pas fini de se télécharger, donc la partie dont cet outil a besoin est absente. Vérifiez votre connexion et rechargez la page."
+    },
+    "comment.js": {
+      "Note": "Note",
+      "Text box": "Zone de texte",
+      "Highlight": "Surlignage",
+      "Underline": "Soulignement",
+      "Crossed out": "Texte barré",
+      "Wavy underline": "Soulignement ondulé",
+      "Rectangle": "Rectangle",
+      "Ellipse": "Ellipse",
+      "Line": "Ligne",
+      "Shape": "Forme",
+      "Drawing": "Dessin",
+      "Stamp": "Tampon",
+      "Insertion mark": "Marque d’insertion"
+    },
+    "print.js": {
+      "Comments": "Commentaires",
+      "Highlight": "Surlignage",
+      "Page ${o.page + 1}. ${who(o)}": "Page ${o.page + 1}. ${who(o)}",
+      "Getting page ${i + 1} of ${js.numPages} ready…": "Préparation de la page ${i + 1} sur ${js.numPages}…",
+      "Each comment gets a number on its page. What it says is printed on sheets at the end.": "Chaque commentaire porte un numéro sur sa page. Son texte est imprimé sur des feuilles à la fin.",
+      "The pages print without any comment or highlight. Nothing is deleted from the file.": "Les pages s’impriment sans commentaire ni surlignage. Rien n’est supprimé du fichier.",
+      " Text boxes and stamps that were added as comments are left out too.": " Les zones de texte et les tampons ajoutés comme commentaires sont aussi omis.",
+      "This PDF could not be prepared for printing. ": "Impossible de préparer ce PDF pour l’impression. ",
+      "This browser cannot print. Save the PDF and print it from another app.": "Ce navigateur ne peut pas imprimer. Enregistrez le PDF et imprimez-le depuis une autre application."
     }
   },
   "context": [
@@ -1981,7 +2043,10 @@
     ],
     ["textdev.js", "CRON_F = [ [", "minute", "minute"],
     ["textdev.js", "[\"minute\", 0, 59], [", "hour", "heure"],
-    ["textdev.js", "31], [", "month", "mois"]
+    ["textdev.js", "31], [", "month", "mois"],
+    ["toolview.js", "h(\"kbd\", { \"aria-hidden\": \"true\" }, ", "Enter", "Entrée"],
+    ["editor.js", "", "-commented", "-commenté"],
+    ["editor.js", "c.gone ? \"Keep it\" : ", "Delete", "Supprimer"]
   ],
   "same": {
     "core.js": [
@@ -2013,7 +2078,15 @@
     ],
     "outline.js": ["Outlines", "Dest"],
     "diag.js": ["Escape", "AbortError"],
-    "toolview.js": [".pdf,application/pdf", "image/*,.tif,.tiff,.heic,.heif,.psd", "AbortError", "Screenside Campus", "Enter"],
+    "toolview.js": [
+      ".pdf,application/pdf",
+      "image/*,.tif,.tiff,.heic,.heif,.psd",
+      "AbortError",
+      "Screenside Campus",
+      "Enter",
+      "ArrowDown",
+      "input:not([type=radio], [type=checkbox], [type=range]), textarea"
+    ],
     "convert.js": [
       "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?><Relationships xmlns=\"http://schemas.openxmlformats.org/package/2006/relationships\">${t}</Relationships>",
       "<w:rPr>${p.bold ? \"<w:b/>\" : \"\"}<w:sz w:val=\"${Math.round((p.size || 11) * 2)}\"/></w:rPr>",
@@ -2135,7 +2208,6 @@
       "<path d=\"M0 0H${P.w}V${P.h}H0Z M${b.x} ${b.y}h${b.w}v${b.h}h${-b.w}Z\" fill=\"rgba(10,14,30,.55)\" fill-rule=\"evenodd\" pointer-events=\"none\"/><rect ${box} fill=\"none\" stroke=\"#fff\" stroke-width=\"1.5\" stroke-dasharray=\"6 4\"/>",
       "<image href=\"${ED.assets.get(o.asset)?.url || \"\"}\" ${box} preserveAspectRatio=\"none\"/>",
       "<rect x=\"${b.x - 3}\" y=\"${b.y - 3}\" width=\"${b.w + 6}\" height=\"${b.h + 6}\" fill=\"none\" pointer-events=\"all\"/>",
-      "<rect x=\"${b.x - 3}\" y=\"${b.y - 3}\" width=\"${b.w + 6}\" height=\"${b.h + 6}\" fill=\"none\" stroke=\"#16296b\" stroke-width=\"1\" stroke-dasharray=\"4 3\" pointer-events=\"none\"/>${o.type === \"ink\" ? \"\" : `<rect data-h=\"1\" x=\"${b.x + b.w - 3}\" y=\"${b.y + b.h - 3}\" width=\"10\" height=\"10\" rx=\"2\" fill=\"#16296b\" stroke=\"#fff\" stroke-width=\"1\" style=\"cursor:nwse-resize\"/>`}",
       "<rect data-h=\"1\" x=\"${b.x + b.w - 3}\" y=\"${b.y + b.h - 3}\" width=\"10\" height=\"10\" rx=\"2\" fill=\"#16296b\" stroke=\"#fff\" stroke-width=\"1\" style=\"cursor:nwse-resize\"/>",
       "<g data-id=\"${o.id}\" style=\"cursor:${ED.cur === \"select\" || sel ? \"move\" : \"inherit\"};touch-action:none\">${hit}${s}${mark}</g>",
       "Escape",
@@ -2156,7 +2228,11 @@
       "MediaBox",
       "CropBox",
       "Rotate",
-      "ScreensidePage"
+      "ScreensidePage",
+      "<g transform=\"translate(${b.x} ${b.y}) scale(${b.w / 20})\"><path d=\"M1.5 14V1.5h17V14H10l-4.5 4.500V14z\" fill=\"#ffcc38\" stroke=\"#0f1b45\" stroke-linejoin=\"round\"/><path d=\"M5 5.500h10M5 9.500h7\" stroke=\"#0f1b45\"/></g>",
+      "<rect ${box} fill=\"#fff\" fill-opacity=\".75\"/><path d=\"M${b.x} ${b.y}l${b.w} ${b.h}M${b.x + b.w} ${b.y}l${-b.w} ${b.h}\" stroke=\"#c8102e\" stroke-width=\"1.5\"/>",
+      "<rect x=\"${q[0]}\" y=\"${q[1]}\" width=\"${q[2]}\" height=\"${q[3]}\" fill=\"#ffd640\" style=\"mix-blend-mode:multiply\"/>",
+      "<rect x=\"${b.x - 3}\" y=\"${b.y - 3}\" width=\"${b.w + 6}\" height=\"${b.h + 6}\" fill=\"none\" stroke=\"#16296b\" stroke-width=\"1\" stroke-dasharray=\"4 3\" pointer-events=\"none\"/>${o.type === \"ink\" || o.replies ? \"\" : `<rect data-h=\"1\" x=\"${b.x + b.w - 3}\" y=\"${b.y + b.h - 3}\" width=\"10\" height=\"10\" rx=\"2\" fill=\"#16296b\" stroke=\"#fff\" stroke-width=\"1\" style=\"cursor:nwse-resize\"/>`}"
     ],
     "organize.js": [
       "<img data-key=\"${k}\" alt=\"\" draggable=\"false\" ${url ? `src=\"${url}\"` : \"\"} style=\"width:${iw}%;transform:translate(-50%,-50%) rotate(${p.rot}deg)\">",
@@ -2232,7 +2308,28 @@
     ],
     "boot.js": [],
     "early.js": ["WebTransport"],
-    "build.py": ["no DecompressionStream", "not bundled: "]
+    "build.py": ["no DecompressionStream", "not bundled: "],
+    "comment.js": [
+      "/G gs ${MARK_COLOR.join(\" \")} rg ",
+      "Annot",
+      "Comment",
+      "Contents",
+      "CreationDate",
+      "ExtGState",
+      "Group",
+      "Multiply",
+      "Parent",
+      "Subtype",
+      "Transparency",
+      "Popup"
+    ],
+    "print.js": [
+      "700 ${r * (n > 99 ? 0.85 : 1.15)}px ${getComputedStyle(document.body).fontFamily}",
+      "@page { size: ${paper.W.toFixed(2)}pt ${paper.H.toFixed(2)}pt; margin: 0; }",
+      "Escape",
+      "FreeText",
+      "Stamp"
+    ]
   },
   "html": {
     "<html lang=\"en-CA\">": "<html lang=\"fr-CA\">",
@@ -2306,7 +2403,13 @@
     "for=\"rpText\">Report<": "for=\"rpText\">Rapport<",
     "id=\"rpClose\">Close<": "id=\"rpClose\">Fermer<",
     "id=\"rpCopy\">Copy<": "id=\"rpCopy\">Copier<",
-    ">Write an email<": ">Écrire un courriel<"
+    ">Write an email<": ">Écrire un courriel<",
+    "aria-label=\"Quick starts\"": "aria-label=\"Pour commencer\"",
+    "id=\"edNotes\" aria-label=\"Comments\"": "id=\"edNotes\" aria-label=\"Commentaires\"",
+    "id=\"prTitle\">Print<": "id=\"prTitle\">Imprimer<",
+    "> Print the comments<": "> Imprimer les commentaires<",
+    "id=\"prCancel\">Cancel<": "id=\"prCancel\">Annuler<",
+    "id=\"prGo\">Print<": "id=\"prGo\">Imprimer<"
   },
   "site": {
     "Organize": "Organiser",
@@ -2364,6 +2467,7 @@
     "Visit Screenside Campus": "Visiter Screenside Campus",
     "Coming soon.": "Bientôt.",
     "January February March April May June July August September October November December": "janvier février mars avril mai juin juillet août septembre octobre novembre décembre",
-    "{month} {day}, {year}": "{day} {month} {year}"
+    "{month} {day}, {year}": "{day} {month} {year}",
+    "On this page": "Sur cette page"
   }
 }

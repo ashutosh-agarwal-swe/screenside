@@ -42,7 +42,7 @@ tool({
       docs = [],
       marks = [];
     for (const f of files) {
-      progress(`Adding ${f.name}…`);
+      progress(`Adding ${f.name}${nth(files, f)}…`);
       const d = f.kind === "pdf" ? f.doc : await PDFDocument.load(await imageToPdf(f.file));
       const { base, outline } = await appendPages(out, d);
       if (o.marks) marks.push({ title: baseName(f.name), page: base, open: false, kids: outline });
@@ -504,7 +504,7 @@ function pdfToImages(ext, type, q) {
       const idx = parseRanges(o.pages, js.numPages),
         out = [];
       for (const i of idx) {
-        progress(`Rendering page ${i + 1}…`);
+        progress(`Rendering page ${i + 1}${nth(idx, i)}…`);
         const { cv } = await renderPage(js, i + 1, { scale: +o.dpi / 72 });
         out.push(one(f, `-${String(i + 1).padStart(String(js.numPages).length, "0")}`, await canvasBlob(cv, type, q), ext));
         cv.width = cv.height = 0;
@@ -675,7 +675,7 @@ tool({
   async run({ files, opts: o, progress }) {
     const out = await PDFDocument.create();
     for (const f of files) {
-      progress(`Adding ${f.name}…`);
+      progress(`Adding ${f.name}${nth(files, f)}…`);
       const d = await PDFDocument.load(await imageToPdf(f.file, { page: o.page, margin: +o.margin }));
       for (const p of await out.copyPages(d, d.getPageIndices())) out.addPage(p);
     }
@@ -858,7 +858,7 @@ tool({
       skipped = [],
       warns = [];
     for (const f of files) {
-      progress(`Converting ${f.name}…`);
+      progress(`Converting ${f.name}${nth(files, f)}…`);
       const before = skipped.length,
         R = convReport();
       const data = await anyToPdf(f.name, await bytesOf(f), { size: o.size, fs: +o.fs, skipped, hidden: !!o.hidden, report: R });
@@ -986,7 +986,7 @@ tool({
         const r = await TOOL["pdf-to-" + o.to].run({ files: [f], opts: { dpi: "150", pages: "" }, progress });
         out.push(...(Array.isArray(r) ? r : r.files));
       } else {
-        progress(`Converting ${f.name}…`);
+        progress(`Converting ${f.name}${nth(files, f)}…`);
         const R = convReport(),
           skipped = [],
           data = await anyToPdf(f.name, await bytesOf(f), { skipped, report: R });
@@ -1293,11 +1293,23 @@ tool({
   editor: "edit",
 });
 tool({
+  id: "comment",
+  name: "Comment on PDF",
+  cat: "edit",
+  icon: "comment",
+  keys: "review feedback reply sticky note remark proofread markup print",
+  desc: "Leave comments in the margin or on highlighted words, and read and answer the ones already there.",
+  note: "Comments are saved the standard way, so Acrobat and other PDF readers can show and answer them. If the PDF carries a certificate signature, saving a change makes that signature invalid.",
+  accept: ["pdf"],
+  editor: "comment",
+});
+tool({
   id: "annotate",
   name: "PDF Annotator",
   cat: "edit",
   icon: "mark",
   desc: "Highlight, draw and write notes on a PDF.",
+  note: "Marks become part of the page. For comments that other people can answer, use Comment on PDF.",
   accept: ["pdf"],
   editor: "annotate",
 });
@@ -1306,7 +1318,8 @@ tool({
   name: "PDF Reader",
   cat: "edit",
   icon: "eye",
-  desc: "Open and read a PDF, with zoom.",
+  keys: "print printer comments view",
+  desc: "Open, read and print a PDF, with or without its comments.",
   accept: ["pdf"],
   editor: "read",
 });

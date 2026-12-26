@@ -140,6 +140,43 @@ test("security.txt has a contact and has not expired", () => {
   assert.ok(until > new Date(), "security.txt has expired: set a new date in source/site.json and build again");
 });
 
+test("the privacy policy tells people what the law asks for, the same in both languages", () => {
+  const [en, fr] = ["privacy/index.html", "fr/privacy/index.html"].map(read);
+  for (const html of [en, fr]) {
+    /* who answers, and every regulator that a visitor may turn to */
+    assert.match(html, /mailto:founder@joinscreenside\.com/);
+    for (const site of ["www.priv.gc.ca", "www.cai.gouv.qc.ca", "oipc.ab.ca", "www.oipc.bc.ca", "ico.org.uk"])
+      assert.ok(html.includes(`href="https://${site}/`), site);
+  }
+  for (const words of [
+    /person in charge/,
+    /within 30 days/,
+    /outside Canada/,
+    /24 months/,
+    /withdraw your consent/,
+    /legitimate interest/,
+    /Complaints/,
+  ])
+    assert.match(en, words);
+  for (const words of [
+    /personne responsable/,
+    /dans les 30 jours/,
+    /du Canada, y compris/,
+    /24 mois/,
+    /retirer votre consentement/,
+    /intérêt légitime/,
+    /Plaintes/,
+  ])
+    assert.match(fr, words);
+  const shape = (html) => [...html.matchAll(/<(h2|p|li)[ >]/g)].map((m) => m[1]).join();
+  assert.equal(shape(fr), shape(en), "a paragraph or point is missing in one language");
+});
+
+test("nothing claims a certificate or a compliance that nobody has audited", () => {
+  for (const p of ["README.md", "SECURITY.md", "llms.txt", ...pages.map((x) => `${x}/index.html`)])
+    assert.doesNotMatch(read(p), /\b(SOC ?2|ISO.?(IEC )?27001|(GDPR|PIPEDA|RGPD|LPRPDE)[- ](compliant|certified|conforme))/i, p);
+});
+
 test("no page makes the absolute claims that testing showed to be untrue", () => {
   for (const [name, html] of [
     ["home", home.slice(0, 200_000)],

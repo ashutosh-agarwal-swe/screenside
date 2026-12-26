@@ -92,62 +92,58 @@ function textPage(def, inputs, TV) {
       }),
     ),
   );
-  const panes = [
-    opts.length &&
-      h(
-        "div",
-        { class: "panel", oninput: later, onchange: later },
-        h("h2", {}, "Options"),
-        h("div", { class: "fields" }, opts.map(fieldEl)),
-      ),
-    inputs.length &&
-      h(
-        "div",
-        { class: "panel" },
-        h("div", { class: "uins", style: { "--n": inputs.length } }, boxes),
-        h(
-          "div",
-          { class: "runrow" },
-          h("button", {
-            class: "btn",
-            html: ic("plus") + (def.fileLabel || "Open a file"),
-            onclick: () => {
-              fileIn.value = "";
-              fileIn.click();
-            },
-          }),
-          fileIn,
-          h(
-            "button",
-            {
-              class: "btn",
-              onclick: () => {
-                for (const i of inputs) TV.x.v[i.id] = "";
-                drawBench();
-              },
-            },
-            "Clear",
-          ),
-        ),
-      ),
+  const options =
+    opts.length > 0 &&
+    h("div", { class: "panel", oninput: later, onchange: later }, h("h2", {}, "Options"), h("div", { class: "fields" }, opts.map(fieldEl)));
+  const source =
+    inputs.length > 0 &&
     h(
       "div",
-      { class: "panel res" },
-      h("h2", {}, "Result"),
-      status,
-      extra,
-      out,
+      { class: "panel" },
+      h("div", { class: "uins", style: { "--n": inputs.length } }, boxes),
       h(
         "div",
         { class: "runrow" },
-        copyB,
-        dlB,
-        def.noInput && h("button", { class: "btn primary", onclick: update }, def.again || "Make new ones"),
+        h("button", {
+          class: "btn",
+          html: ic("plus") + (def.fileLabel || "Open a file"),
+          onclick: () => {
+            fileIn.value = "";
+            fileIn.click();
+          },
+        }),
+        fileIn,
+        h(
+          "button",
+          {
+            class: "btn",
+            onclick: () => {
+              for (const i of inputs) TV.x.v[i.id] = "";
+              drawBench();
+            },
+          },
+          "Clear",
+        ),
       ),
+    );
+  const result = h(
+    "div",
+    { class: "panel res" },
+    h("h2", {}, "Result"),
+    status,
+    extra,
+    out,
+    h(
+      "div",
+      { class: "runrow" },
+      copyB,
+      dlB,
+      def.noInput && h("button", { class: "btn primary", onclick: update }, def.again || "Make new ones"),
     ),
-  ];
+  );
   update();
-  return panes.filter(Boolean);
+  /* what goes in, how to change it, what comes out: in that order for reading and for the keyboard, with the result alongside on a wide screen */
+  return h("div", { class: "io" + (inputs.length === 1 ? " two" : "") }, h("div", {}, source, options), h("div", {}, result));
 }
 
 /* ---------- text ---------- */
