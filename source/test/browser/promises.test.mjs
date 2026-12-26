@@ -11,29 +11,48 @@ before(async () => {
 });
 after(async () => (await b?.close(), await s?.close()));
 
-test("using the tools asks the network for nothing and stores nothing", async () => {
-  const ctx = await b.newContext({ acceptDownloads: true }),
+for (const at of ["/", "/fr/"])
+  test(`using the tools asks the network for nothing and stores nothing (${at})`, async () => {
+    const ctx = await b.newContext({ acceptDownloads: true }),
+      page = await ctx.newPage(),
+      asked = [];
+    page.on("request", (r) => /^(blob|data):/.test(r.url()) || asked.push(r.url()));
+    await page.goto(s.url + at);
+    await page.waitForFunction(() => window.ScreensideEarly?.ready);
+    const a = await pdf("private.pdf", ["x"]);
+    for (const id of ["compress", "pdf-to-pdfa", "pdf-to-ppt", "protect"])
+      await run(page, id, [a], id === "protect" ? { pw: "abcd", pw2: "abcd" } : {});
+    assert.deepEqual(
+      asked.filter((u) => !u.endsWith("/favicon.ico")),
+      [s.url + at],
+    );
+    assert.deepEqual(await ctx.cookies(), []);
+    const stored = await page.evaluate(async () => [
+      localStorage.length,
+      sessionStorage.length,
+      (await indexedDB.databases?.())?.length ?? 0,
+      "caches" in window ? (await caches.keys()).length : 0,
+      "serviceWorker" in navigator ? (await navigator.serviceWorker.getRegistrations()).length : 0,
+    ]);
+    assert.deepEqual(stored, [0, 0, 0, 0, 0]);
+    await ctx.close();
+  });
+
+test("the small pages store nothing, set no cookie and load nothing from other sites, in both languages", async () => {
+  const ctx = await b.newContext(),
     page = await ctx.newPage(),
     asked = [];
-  page.on("request", (r) => /^(blob|data):/.test(r.url()) || asked.push(r.url()));
-  await page.goto(s.url);
-  await page.waitForFunction(() => window.ScreensideEarly?.ready);
-  const a = await pdf("private.pdf", ["x"]);
-  for (const id of ["compress", "pdf-to-pdfa", "pdf-to-ppt", "protect"])
-    await run(page, id, [a], id === "protect" ? { pw: "abcd", pw2: "abcd" } : {});
-  assert.deepEqual(
-    asked.filter((u) => !u.endsWith("/favicon.ico")),
-    [s.url + "/"],
-  );
+  page.on("request", (r) => asked.push(r.url()));
+  for (const p of ["privacy", "terms", "about", "accessibility", "merge"].flatMap((x) => [`/${x}/`, `/fr/${x}/`])) {
+    await page.goto(s.url + p);
+    assert.equal(await page.evaluate(() => localStorage.length + sessionStorage.length), 0, p);
+    assert.equal(await page.locator("script:not([type='application/ld+json']), iframe, form, input").count(), 0, p);
+  }
   assert.deepEqual(await ctx.cookies(), []);
-  const stored = await page.evaluate(async () => [
-    localStorage.length,
-    sessionStorage.length,
-    (await indexedDB.databases?.())?.length ?? 0,
-    "caches" in window ? (await caches.keys()).length : 0,
-    "serviceWorker" in navigator ? (await navigator.serviceWorker.getRegistrations()).length : 0,
-  ]);
-  assert.deepEqual(stored, [0, 0, 0, 0, 0]);
+  assert.deepEqual(
+    asked.filter((u) => !u.startsWith(s.url + "/")),
+    [],
+  );
   await ctx.close();
 });
 

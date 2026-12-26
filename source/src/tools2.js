@@ -176,7 +176,7 @@ tool({
       docs = [],
       marks = [];
     for (const f of files) {
-      progress(`Adding ${f.name}…`);
+      progress(`Adding ${f.name}${nth(files, f)}…`);
       const d = f.kind === "pdf" ? f.doc : await PDFDocument.load(await imageToPdf(f.file));
       marks.push(...(await appendPages(merged, d)).outline);
       docs.push(d);

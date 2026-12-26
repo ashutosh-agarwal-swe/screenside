@@ -192,6 +192,50 @@ async function tvPrep() {
   if (t.editor && files[0] && !files[0].err && !TV.err) return App.editor.open(t, files[0]);
   drawBench();
 }
+/* A small picture of a file beside its name: page 1 of a PDF, or the picture itself. Drawn one at a time, after the tool is
+   ready to use and never while it runs, and kept with the file, so drawing the bench again costs nothing. */
+const THUMB_MAX = 40e6,
+  THUMB_COUNT = 24,
+  THUMB_PICTURE = /^(jpe?g|png|webp|gif|bmp)$/;
+function thumbBox(f, big) {
+  f.box = h("span", { class: "fthumb" + (big ? " big" : ""), "aria-hidden": "true" }, f.thumb || extOf(f.name).slice(0, 4).toUpperCase());
+  return f.box;
+}
+async function drawThumb(f) {
+  const blob = f.blob || f.file,
+    ext = extOf(f.name);
+  if (f.err || f.locked || f.broken || !blob || blob.size > THUMB_MAX) return;
+  let cv;
+  if (ext === "pdf") cv = await withJs(f.bytes || (await readBytes(blob)), async (js) => (await renderPage(js, 1, { maxSide: 260 })).cv);
+  else if (THUMB_PICTURE.test(ext)) {
+    const bmp = await createImageBitmap(blob),
+      k = Math.min(1, 260 / Math.max(bmp.width, bmp.height));
+    cv = h("canvas", { width: Math.max(1, bmp.width * k), height: Math.max(1, bmp.height * k) });
+    cv.getContext("2d").drawImage(bmp, 0, 0, cv.width, cv.height);
+    bmp.close();
+  }
+  if (!cv) return;
+  f.thumb = cv;
+  f.box?.replaceChildren(cv);
+}
+let thumbing = false;
+async function drawThumbs() {
+  if (thumbing) return;
+  thumbing = true;
+  try {
+    for (;;) {
+      await sleep0();
+      if (TV.busy || TV.loading) return;
+      const f = [...TV.files.slice(0, THUMB_COUNT), ...(TV.out?.files || []).slice(0, THUMB_COUNT)].find((x) => !x.thumbTried);
+      if (!f) return;
+      f.thumbTried = true;
+      /* a file that cannot be pictured keeps its letters; the tool itself says what is wrong with it */
+      await drawThumb(f).catch(() => {});
+    }
+  } finally {
+    thumbing = false;
+  }
+}
 function pickFiles(camera) {
   const i = $("toolFile");
   i.accept = acceptAttr(TV.t);
@@ -215,8 +259,15 @@ async function shareFile(f) {
   }
 }
 $("toolFile").addEventListener("change", (e) => tvAdd([...e.target.files]));
+/* The message says what is happening; the bar under it shows how much is done, when the message counts ("page 3 of 40" means two are) */
 const progress = (msg) => {
-  if (TV.statusEl) TV.statusEl.textContent = msg;
+  if (!TV.statusEl) return;
+  TV.statusEl.textContent = msg;
+  const n = [...msg.matchAll(/(\d+) (?:of|sur) (\d+)/g)].pop(),
+    pc = msg.match(/(\d+)\s?%/),
+    part = n ? (n[1] - 1) / n[2] : pc ? pc[1] / 100 : 0;
+  TV.meter?.classList.toggle("counts", part > 0);
+  TV.meter?.style.setProperty("--part", String(Math.min(1, part)));
 };
 const inputsChanged = () => {
   if (TV.loading) return tvPrep();
@@ -299,6 +350,7 @@ async function tvRun() {
   TV.busy = false;
   drawBench();
   if (TV.out) Diag.time(t.id, performance.now() - t0);
+  $("bench").querySelector(".tvres")?.scrollIntoView({ block: "nearest" });
   announce(TV.err || (TV.out ? `Finished. ${TV.out.note || "Done"}. The result is below.` : ""));
 }
 /* the tools word their own refusals; anything else is a fault, and "x is undefined" helps nobody */
@@ -341,6 +393,36 @@ function fieldEl(o) {
     };
   let input;
   if (o.type === "info") return h("div", { class: "field wide" }, h("small", {}, o.label));
+  /* a few choices are laid out, so all of them can be read and one press picks; longer lists stay a drop-down */
+  if (o.type === "select" && o.choices.length <= 4) {
+    const row = o.choices.every(([, lab]) => lab.length <= 22) && o.choices.reduce((n, [, lab]) => n + lab.length, 0) <= 44;
+    return h(
+      "fieldset",
+      { class: "field choice" + (row ? " row" : " wide"), id },
+      h("legend", {}, o.label),
+      h(
+        "div",
+        { class: "opts" },
+        o.choices.map(([val, lab], i) => {
+          const at = row ? -1 : lab.search(/: /);
+          return h(
+            "label",
+            { for: `${id}-${i}` },
+            h("input", {
+              type: "radio",
+              name: id,
+              id: `${id}-${i}`,
+              value: val,
+              checked: String(v) === String(val),
+              onchange: (e) => set(e.target.value, true),
+            }),
+            h("span", {}, at > 0 ? [h("b", {}, lab.slice(0, at + 1)), lab.slice(at + 1)] : lab),
+          );
+        }),
+      ),
+      o.hint && h("small", {}, typeof o.hint === "function" ? o.hint(TV) : o.hint),
+    );
+  }
   if (o.type === "select")
     input = h(
       "select",
@@ -436,9 +518,9 @@ function paintBench() {
     ),
   ];
   const kids = [];
-  /* the tool's name on its category colour, and the work beside it */
+  /* the tool's name on its category colour, the work beside it, and its neighbours in case this is not the tool that was wanted */
   const lay = (work) =>
-    B.replaceChildren(h("div", { class: "side" }, h("div", { class: "side-in" }, head)), h("div", { class: "work" }, work));
+    B.replaceChildren(h("div", { class: "side" }, head), h("div", { class: "work" + (t.page ? " text" : "") }, work), neighbours(t));
   if (t.page) return lay(t.page(TV));
   if (!TV.files.length) {
     kids.push(
@@ -456,8 +538,9 @@ function paintBench() {
             onclick: () => pickFiles(),
           }),
         ),
-        h("div", {}, "or drop ", t.multi ? "files" : "a file", " here"),
+        h("div", { class: "dropsay" }, "or drop ", t.multi ? "files" : "a file", " here"),
         h("small", {}, "Takes: " + acceptText(t)),
+        h("small", { class: "stays" }, "It is opened on this device. Nothing is uploaded."),
       ),
     );
   } else {
@@ -465,14 +548,21 @@ function paintBench() {
       h(
         "div",
         { class: "frow" },
-        h("span", { class: "nm", title: e.name }, e.name),
-        e.err
-          ? h("span", { class: "er" }, e.err)
-          : h(
-              "span",
-              { class: "mt" },
-              [fmtSize(e.size), e.pages && plural(e.pages, "page"), e.locked && "locked", e.broken && "damaged"].filter(Boolean).join(", "),
-            ),
+        thumbBox(e),
+        h(
+          "span",
+          { class: "who" },
+          h("span", { class: "nm", title: e.name }, e.name),
+          e.err
+            ? h("span", { class: "er" }, e.err)
+            : h(
+                "span",
+                { class: "mt" },
+                [fmtSize(e.size), e.pages && plural(e.pages, "page"), e.locked && "locked", e.broken && "damaged"]
+                  .filter(Boolean)
+                  .join(", "),
+              ),
+        ),
         t.multi &&
           TV.files.length > 1 && [
             h("button", {
@@ -521,8 +611,8 @@ function paintBench() {
     kids.push(
       h(
         "div",
-        { class: "panel" },
-        h("h2", {}, t.listTitle || (t.multi ? "Files, in output order" : "File")),
+        { class: "panel files" },
+        h("h2", {}, t.listTitle || (t.multi && TV.files.length > 1 ? "Files, in output order" : "File")),
         rows,
         h(
           "div",
@@ -544,17 +634,20 @@ function paintBench() {
       if (opts.length) kids.push(h("div", { class: "panel" }, h("h2", {}, "Options"), h("div", { class: "fields" }, opts.map(fieldEl))));
       if (t.preview && !blocked) kids.push(t.preview(TV));
       TV.statusEl = h("span", { class: "status" + (TV.err ? " err" : ""), role: "status" }, TV.err || (TV.loading ? "Reading…" : ""));
+      TV.meter = TV.busy ? h("span", { class: "meter", "aria-hidden": "true" }, h("i")) : null;
       kids.push(
         h(
           "div",
-          { class: "runrow" },
+          { class: "runrow go" + (TV.out ? "" : " stay") },
           h(
             "button",
-            { class: "btn primary big", id: "tvRun", disabled: TV.busy || blocked, onclick: tvRun },
+            /* once there is a result, Download is the button to press */
+            { class: "btn big" + (TV.out ? "" : " primary"), id: "tvRun", disabled: TV.busy || blocked, onclick: tvRun },
             TV.busy ? "Working…" : t.verb || t.name,
           ),
           TV.busy && h("button", { class: "btn", id: "tvStop", onclick: () => cancelRun("Stopped. Nothing was saved.") }, "Stop"),
           TV.statusEl,
+          TV.meter,
         ),
       );
     }
@@ -574,52 +667,100 @@ function paintBench() {
     );
   }
   lay(kids.filter(Boolean));
+  if (TV.files.length) drawThumbs();
 }
+/* The tools most like this one: same category, same kind of file first. A click takes the files along when that tool can open them. */
+function neighbours(t) {
+  const like = (x) => (x.accept.some((k) => t.accept.includes(k)) ? 1 : 0),
+    all = TOOLS.filter((x) => x.cat === t.cat && x !== t),
+    at = TOOLS.indexOf(t),
+    near = (x) => Math.abs(TOOLS.indexOf(x) - at),
+    list = all.sort((a, b) => like(b) - like(a) || near(a) - near(b)).slice(0, 6);
+  return h(
+    "nav",
+    { class: "more", "aria-labelledby": "moreTitle" },
+    h("h2", { id: "moreTitle" }, "Similar tools"),
+    h(
+      "ul",
+      {},
+      list.map((x) =>
+        h(
+          "li",
+          {},
+          h(
+            "a",
+            {
+              href: x.link || "#" + x.id,
+              onclick: (e) => {
+                if (e.ctrlKey || e.metaKey || e.shiftKey || e.altKey || x.link) return;
+                const files = TV.files.map((f) => f.file).filter((f) => f && accepts(x, kindOf(f)));
+                if (files.length) App.pending = x.multi || x.view === "organize" ? files : files.slice(0, 1);
+              },
+            },
+            x.name,
+          ),
+        ),
+      ),
+    ),
+  );
+}
+const NEXT = ["compress", "organize", "merge", "protect"];
 function resultPanel(t, o) {
-  const next = TOOLS.filter((x) => x.accept.includes("pdf") && x.id !== t.id && !x.base && !x.link);
+  const next = TOOLS.filter((x) => x.accept.includes("pdf") && x.id !== t.id && !x.base && !x.link),
+    one = o.files.length === 1;
+  const on = (f, id) => handoff(id, [new File([f.blob], f.name, { type: "application/pdf" })]);
+  /* choosing only picks: a list that jumps away at the first arrow key cannot be used from the keyboard */
+  const nextIn = (f, quick) =>
+    h(
+      "div",
+      { class: "nextin", role: "group", "aria-label": `Continue with ${f.name} in another tool` },
+      quick && [
+        h("span", { class: "say", "aria-hidden": "true" }, "Next, with this file:"),
+        NEXT.filter((id) => id !== t.id && TOOL[id])
+          .slice(0, 3)
+          .map((id) => h("button", { class: "btn", onclick: () => on(f, id) }, TOOL[id].name)),
+      ],
+      h(
+        "select",
+        {
+          "aria-label": `Continue with ${f.name} in another tool`,
+          onchange: (e) => (e.target.nextElementSibling.hidden = !e.target.value),
+        },
+        h("option", { value: "" }, "Continue in…"),
+        next.map((x) => h("option", { value: x.id }, x.name)),
+      ),
+      h("button", { class: "btn", hidden: true, onclick: (e) => on(f, e.target.previousElementSibling.value) }, "Go"),
+    );
   const rows = o.files.map((f) =>
     h(
       "div",
-      { class: "frow" },
-      h("span", { class: "nm", title: f.name }, f.name),
+      { class: "frow" + (one ? " one" : "") },
+      thumbBox(f, one),
       h(
         "span",
-        { class: "mt" },
-        [f.sizeText || fmtSize(f.size), f.note, f.locked && "opens only with its password"].filter(Boolean).join(", "),
-      ),
-      extOf(f.name) === "pdf" &&
-        /* choosing only picks: a list that jumps away at the first arrow key cannot be used from the keyboard */
+        { class: "who" },
+        h("span", { class: "nm", title: f.name }, f.name),
         h(
           "span",
-          { class: "nextin" },
-          h(
-            "select",
-            {
-              "aria-label": `Continue with ${f.name} in another tool`,
-              onchange: (e) => (e.target.nextElementSibling.hidden = !e.target.value),
-            },
-            h("option", { value: "" }, "Continue in…"),
-            next.map((x) => h("option", { value: x.id }, x.name)),
-          ),
-          h(
-            "button",
-            {
-              class: "btn",
-              hidden: true,
-              onclick: (e) => handoff(e.target.previousElementSibling.value, [new File([f.blob], f.name, { type: "application/pdf" })]),
-            },
-            "Go",
-          ),
+          { class: "mt" },
+          [f.sizeText || fmtSize(f.size), f.note, f.locked && "opens only with its password"].filter(Boolean).join(", "),
         ),
-      extOf(f.name) === "pdf" &&
-        !f.locked &&
-        h("button", {
-          class: "btn",
-          html: ic("eye") + "Preview",
-          onclick: async () => App.editor.open(TOOL.reader, { name: f.name, bytes: new Uint8Array(await f.blob.arrayBuffer()) }),
-        }),
-      canShare(f) && h("button", { class: "btn", onclick: () => shareFile(f) }, "Share"),
-      h("button", { class: "btn primary", html: ic("down") + "Download", onclick: () => tryDownload(f.name, f.blob) }),
+      ),
+      h(
+        "span",
+        { class: "fileacts" },
+        /* the button that finishes the job comes first; the rest follow */
+        h("button", { class: "btn primary", html: ic("down") + "Download", onclick: () => tryDownload(f.name, f.blob) }),
+        extOf(f.name) === "pdf" &&
+          !f.locked &&
+          h("button", {
+            class: "btn",
+            html: ic("eye") + "Preview",
+            onclick: async () => App.editor.open(TOOL.reader, { name: f.name, bytes: new Uint8Array(await f.blob.arrayBuffer()) }),
+          }),
+        canShare(f) && h("button", { class: "btn", onclick: () => shareFile(f) }, "Share"),
+        !one && extOf(f.name) === "pdf" && nextIn(f),
+      ),
     ),
   );
   return h(
@@ -628,6 +769,7 @@ function resultPanel(t, o) {
     h("div", { class: "ok" + (o.warn ? " warn" : ""), html: ic(o.warn ? "x" : "check") + esc(o.note || "Done") }),
     o.el,
     rows,
+    one && extOf(o.files[0].name) === "pdf" && nextIn(o.files[0], !o.files[0].locked),
     o.text != null && h("div", { class: "textout", tabindex: 0 }, o.text),
     h(
       "div",
@@ -655,6 +797,15 @@ function resultPanel(t, o) {
     ),
   );
 }
+/* a copied file or a screenshot can be pasted wherever one can be dropped; text boxes keep their own paste */
+addEventListener("paste", (e) => {
+  const files = [...(e.clipboardData?.files || [])];
+  if (!files.length || dialogOpen() || e.target.closest?.("input:not([type=radio], [type=checkbox], [type=range]), textarea")) return;
+  if (App.route === "home") setLeaf(files);
+  else if ($("v-tool").classList.contains("on") && !TV.t.page) tvAdd(files);
+  else return;
+  e.preventDefault();
+});
 /* dropping files on the bench */
 let tvDepth = 0;
 const tvDragOk = (e) => $("v-tool").classList.contains("on") && [...(e.dataTransfer?.types || [])].includes("Files");
@@ -711,34 +862,46 @@ function drawHome(q = $("search").value) {
     b.querySelector(".n").textContent = n;
     b.hidden = !n && !on;
   }
+  const card = (t, k) =>
+    h(
+      "a",
+      { class: "tcard" + (k === 0 ? " first" : ""), href: t.link || "#" + t.id, style: { "--c": `var(${CATS[t.cat][1]})` } },
+      h("span", { class: "ti", html: ic(t.icon) }),
+      h("span", {}, h("b", {}, q ? marked(t.name, q) : t.name), h("small", {}, t.desc)),
+      k === 0 && h("kbd", { "aria-hidden": "true" }, "Enter"),
+    );
+  $("home").classList.toggle("searching", !!q);
   let shown = 0;
-  const secs = Object.entries(CATS)
-    .map(([cat, [title, c]]) => {
-      if (activeCat && activeCat !== cat) return false;
-      const list = fit.filter((t) => t.cat === cat && (!q || matchesTool(t, q)));
-      shown += list.length;
-      return (
-        list.length &&
-        h(
-          "section",
-          { class: "cat", style: { "--c": `var(${c})` } },
-          h("h2", {}, title, h("span", { class: "cat-n" }, String(list.length))),
-          h(
-            "div",
-            { class: "tgrid" },
-            list.map((t) =>
+  /* a search gives one list, best match first; browsing gives the tools by category */
+  const hits = q
+      ? fit.filter((t) => matchesTool(t, q)).sort((a, b) => rank(b, q) - rank(a, q) || termsOf(a.name).length - termsOf(b.name).length)
+      : [],
+    close = q && !hits.length ? nearTools(fit, q) : [];
+  const secs = q
+    ? (hits.length ? [hits] : []).map((list) => {
+        shown = list.length;
+        return h("div", { class: "tgrid flat" }, list.map(card));
+      })
+    : Object.entries(CATS)
+        .map(([cat, [title, c]]) => {
+          if (activeCat && activeCat !== cat) return false;
+          const list = fit.filter((t) => t.cat === cat);
+          shown += list.length;
+          return (
+            list.length &&
+            h(
+              "section",
+              { class: "cat", style: { "--c": `var(${c})` } },
+              h("h2", {}, title, h("span", { class: "cat-n" }, String(list.length))),
               h(
-                "a",
-                { class: "tcard", href: t.link || "#" + t.id },
-                h("span", { class: "ti", html: ic(t.icon) }),
-                h("span", {}, h("b", {}, t.name), h("small", {}, t.desc)),
+                "div",
+                { class: "tgrid" },
+                list.map((t) => card(t)),
               ),
-            ),
-          ),
-        )
-      );
-    })
-    .filter(Boolean);
+            )
+          );
+        })
+        .filter(Boolean);
   const what = Leaf.files.length === 1 ? Leaf.files[0].name : `these ${Leaf.files.length} files`;
   $("homeBody").replaceChildren(
     ...(secs.length
@@ -748,9 +911,20 @@ function drawHome(q = $("search").value) {
             "p",
             { class: "none" },
             q
-              ? "No tool matches that search. Try a shorter word, or clear the box."
+              ? close.length
+                ? "No tool matches that search. Did you mean one of these?"
+                : "No tool matches that search. Try a shorter word, or clear the box."
               : `None of the tools can open ${what}. They take ${acceptText({ accept: ["*"] })}.`,
           ),
+          ...(close.length
+            ? [
+                h(
+                  "div",
+                  { class: "tgrid flat" },
+                  close.map((t) => card(t)),
+                ),
+              ]
+            : []),
         ]),
   );
   $("homeCount").replaceChildren(
@@ -849,15 +1023,70 @@ function paintLeaf(cv, pages) {
     }),
   );
 }
+/* accents do not matter: "numeriser" finds "Numériser" */
+const plain = (s) => s.toLowerCase().normalize("NFD").replace(/\p{M}/gu, "").replace(/’/g, "'"),
+  termsOf = (s) =>
+    plain(s)
+      .split(/[^\p{L}\p{N}']+/u)
+      .filter(Boolean);
 /* every word typed must appear somewhere in the tool's name, description or keywords, in any order */
 const matchesTool = (t, q) => {
-  /* accents do not matter: "numeriser" finds "Numériser" */
-  const plain = (s) => s.toLowerCase().normalize("NFD").replace(/\p{M}/gu, "").replace(/’/g, "'"),
-    text = plain(t.name + " " + t.desc + " " + (t.keys || ""));
+  const text = plain(t.name + " " + t.desc + " " + (t.keys || ""));
   return plain(q)
     .split(/\s+/)
     .every((w) => text.includes(w));
 };
+/* a whole word of the name counts most, then the start of one, then a keyword, then the description; between equals the shorter name wins */
+const rank = (t, q) => {
+  const name = plain(t.name),
+    words = termsOf(t.name),
+    keys = plain(t.keys || "");
+  return plain(q)
+    .split(/\s+/)
+    .reduce(
+      (n, w) => n + (words.includes(w) ? 5 : words.some((x) => x.startsWith(w)) ? 4 : name.includes(w) ? 3 : keys.includes(w) ? 2 : 0),
+      0,
+    );
+};
+/* the typed letters picked out in the name; a name whose length changes without its accents is left as it is */
+function marked(name, q) {
+  const flat = plain(name),
+    on = Array(name.length).fill(false);
+  if (flat.length !== name.length) return name;
+  for (const w of plain(q).split(/\s+/))
+    if (w.length > 1) for (let i = flat.indexOf(w); i >= 0; i = flat.indexOf(w, i + 1)) on.fill(true, i, i + w.length);
+  const out = [];
+  for (let i = 0, j; i < name.length; i = j) {
+    for (j = i + 1; j < name.length && on[j] === on[i];) j++;
+    out.push(on[i] ? h("mark", {}, name.slice(i, j)) : name.slice(i, j));
+  }
+  return out;
+}
+/* how many letters have to change to turn one word into the other */
+function letters(a, b) {
+  let row = Array.from({ length: b.length + 1 }, (_, i) => i);
+  for (let i = 1; i <= a.length; i++) {
+    const next = [i];
+    for (let j = 1; j <= b.length; j++) next[j] = Math.min(row[j] + 1, next[j - 1] + 1, row[j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1));
+    row = next;
+  }
+  return row[b.length];
+}
+/* the tools a mistyped search most likely meant: every word within a letter or two of one in the tool's name or keywords */
+function nearTools(list, q) {
+  const asked = termsOf(q).filter((w) => w.length > 3);
+  if (!asked.length || q.length > 60) return [];
+  return list
+    .map((t) => {
+      const has = termsOf(t.name + " " + (t.keys || "")),
+        off = asked.map((w) => Math.min(...has.map((x) => letters(w, x.length > w.length + 2 ? x.slice(0, w.length) : x))));
+      return { t, ok: off.every((n, i) => n <= (asked[i].length > 5 ? 2 : 1)), n: off.reduce((a, b) => a + b, 0) - rank(t, q) };
+    })
+    .filter((x) => x.ok)
+    .sort((a, b) => a.n - b.n)
+    .slice(0, 3)
+    .map((x) => x.t);
+}
 function buildHome() {
   const pills = [...$("catBar").children],
     search = $("search");
@@ -906,11 +1135,23 @@ function buildHome() {
     pills[to].focus();
   };
   search.oninput = () => drawHome();
-  /* Enter opens the tool when the search leaves only one */
+  /* Enter opens the best match, which is marked; the arrow keys walk through the list */
   search.onkeydown = (e) => {
-    const cards = $("homeBody").querySelectorAll(".tcard");
-    if (e.key === "Enter" && search.value.trim() && cards.length === 1) cards[0].click();
+    if (!search.value.trim() || e.isComposing) return;
+    if (e.key === "Enter") $("homeBody").querySelector(".tcard.first")?.click();
+    else if (e.key === "ArrowDown") {
+      e.preventDefault();
+      $("homeBody").querySelector(".tcard")?.focus();
+    }
   };
+  $("homeBody").addEventListener("keydown", (e) => {
+    const cards = [...$("homeBody").querySelectorAll(".tcard")],
+      at = cards.indexOf(e.target.closest?.(".tcard")),
+      to = { ArrowDown: at + 1, ArrowUp: at - 1 }[e.key];
+    if (at < 0 || to == null || !search.value.trim()) return;
+    e.preventDefault();
+    (to < 0 ? search : cards[to])?.focus();
+  });
   addEventListener("keydown", (e) => {
     if (e.key !== "/" || App.route !== "home" || e.ctrlKey || e.metaKey || e.altKey) return;
     if (/INPUT|TEXTAREA|SELECT/.test(document.activeElement?.tagName) || dialogOpen()) return;

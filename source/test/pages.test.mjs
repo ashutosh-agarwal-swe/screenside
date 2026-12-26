@@ -37,7 +37,7 @@ test("robots.txt and sitemap.xml list home, the four information pages and every
   assert.equal(new Set(locs).size, locs.length, "sitemap URLs must be unique");
   for (const p of ["privacy", "terms", "accessibility"]) assert.ok(locs.includes(`https://screenside.ca/${p}/`), p);
   const inFrench = toolSlugs.filter((x) => x.startsWith("fr/"));
-  assert.ok(inFrench.length >= 109, "tools must not disappear");
+  assert.ok(inFrench.length >= 110, "tools must not disappear");
   assert.equal(toolSlugs.length, inFrench.length * 2, "both languages list the same tools");
   assert.match(sitemap, /<lastmod>\d{4}-\d\d-\d\d<\/lastmod>/);
 });

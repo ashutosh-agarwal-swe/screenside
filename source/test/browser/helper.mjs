@@ -65,7 +65,7 @@ export async function open(browser, url, { hash = "", context = {}, at = "/" } =
 }
 export const ready = (page) => page.waitForFunction(() => window.ScreensideEarly?.ready === true, null, { timeout: 60000 });
 /* Safari's engine ignores changes of address that come too fast for a person to have made them, so try again after a pause */
-async function goHash(page, id) {
+export async function goHash(page, id) {
   for (let i = 0; i < 20; i++) {
     if (await page.evaluate((h) => ((location.hash = h), location.hash === "#" + h), id)) return;
     await page.waitForTimeout(1000);
@@ -108,7 +108,8 @@ export async function run(page, id, files, opts = {}, { timeout = 90000 } = {}) 
   for (const [k, v] of Object.entries(opts)) {
     const el = page.locator("#o-" + k),
       type = await el.evaluate((e) => e.type);
-    if (type.startsWith("select")) await el.selectOption(String(v));
+    if (type === "fieldset") await el.locator(`input[value=${JSON.stringify(String(v))}]`).check();
+    else if (type.startsWith("select")) await el.selectOption(String(v));
     else if (type === "checkbox") await el.setChecked(v);
     else await el.fill(String(v));
   }

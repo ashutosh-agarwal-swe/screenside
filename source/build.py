@@ -18,7 +18,7 @@ fingerprint on every machine: a library whose packed copy in the current index.h
 to exactly the pinned vendor file keeps that copy. Compressing again (--fresh) gives the same bytes
 only where Python uses stock zlib; forks such as zlib-ng, which some systems ship, pack differently.
 """
-import base64, binascii, gzip, hashlib, html as html_mod, json, pathlib, re, struct, sys, zlib
+import base64, binascii, gzip, hashlib, html as html_mod, json, pathlib, re, struct, sys, unicodedata, zlib
 
 import i18n
 
@@ -42,7 +42,7 @@ for key in ("kofi", "source", "campus", "draftboard", "draftboard_source"):
     val = site.get(key, "")
     check(val == "" or val.startswith("https://"), f"site.json: {key} must be empty or an https:// link")
 
-PARTS = ["core.js", "outline.js", "diag.js", "toolview.js", "convert.js", "hwp.js", "indd.js", "crypto.js", "tools.js", "tools2.js", "tools3.js", "pdfa.js", "compare.js", "ocr.js", "editor.js", "organize.js", "../vendor/qr/qrcode.js", "tools4.js", "textdev.js", "images.js", "boot.js"]
+PARTS = ["core.js", "outline.js", "diag.js", "toolview.js", "convert.js", "hwp.js", "indd.js", "crypto.js", "tools.js", "tools2.js", "tools3.js", "pdfa.js", "compare.js", "ocr.js", "comment.js", "editor.js", "print.js", "organize.js", "../vendor/qr/qrcode.js", "tools4.js", "textdev.js", "images.js", "boot.js"]
 
 # The site is built once in each language. LANG is the one being built; everything below that writes words asks T for them.
 FRENCH = i18n.Translation(json.loads((here / "fr.json").read_text(encoding="utf-8")))
@@ -489,10 +489,33 @@ def footer_links():
     return "\n    ".join(parts)
 
 
+def contents(work):
+    """A long page gets a list of its parts: beside the text on a wide screen, folded away above it on a small one."""
+    heads = []
+
+    def mark(m):
+        plain = re.sub(r"<[^>]+>", "", m.group(1))
+        flat = unicodedata.normalize("NFD", plain).encode("ascii", "ignore").decode().lower()
+        slug = re.sub(r"[^a-z0-9]+", "-", flat).strip("-")
+        check(slug and slug not in [s for s, _ in heads], f"two headings would share the address #{slug}")
+        heads.append((slug, plain))
+        return f'<h2 id="{slug}">{m.group(1)}</h2>'
+
+    marked = re.sub(r"<h2>(.*?)</h2>", mark, work)
+    if len(heads) < 6:
+        return "", work
+    items = "".join(f'<li><a href="#{s}">{t}</a></li>' for s, t in heads)
+    name = T("On this page")
+    fold = f'    <details class="toc fold"><summary>{name}</summary><ol>{items}</ol></details>\n'
+    return f'\n    <nav class="toc" aria-label="{name}"><ol>{items}</ol></nav>', fold + marked
+
+
 def static_page(title, desc, path, body, ld=(), cat_var=None, indexed=True):
     """One small page with no scripts at all. What comes before <!--WORK--> goes on the coloured side."""
     check(body.count("<!--WORK-->") == 1, f"{path}: the body needs one <!--WORK--> mark")
     side, work = (x.strip("\n") for x in body.split("<!--WORK-->"))
+    toc, work = contents(work)
+    side += toc
     url = f"{base()}{path}"
     other = ("/fr" if LANG == "en" else "") + (path if indexed else "/")
     head = f'<link rel="canonical" href="{ESC(url)}">\n{alternates(path)}\n{social(title, desc, url)}\n{json_ld(*ld)}' if indexed else '<meta name="robots" content="noindex">'
@@ -514,7 +537,7 @@ def static_page(title, desc, path, body, ld=(), cat_var=None, indexed=True):
 <link rel="preload" href="/fonts/text.woff2" as="font" type="font/woff2" crossorigin>
 <style>
 {font_css(lambda f: "/fonts/" + f)}
-{PAGE_CSS}
+{PAGE_CSS if toc else PAGE_CSS.split("/*CONTENTS")[0].rstrip()}
 </style>
 </head>
 <body>
@@ -614,16 +637,21 @@ def build_tool_pages(tools):
     print(f"tool pages ({LANG}): {len(tools)} written")
 
 
-def fill(text, tools):
-    values = {"COUNT": str(len(tools)), "MAIL": "@".join(site["mail"]), "UPDATED": updated_text(), "BASE": base(), "SOURCE": ESC(site.get("source", "")), "CAMPUS": ESC(site.get("campus", ""))}
+def fill(name, text, tools):
+    values = {"COUNT": str(len(tools)), "MAIL": "@".join(site["mail"]), "UPDATED": updated_text(name), "BASE": base(), "SOURCE": ESC(site.get("source", "")), "CAMPUS": ESC(site.get("campus", ""))}
     out = re.sub(r"\{\{([A-Z]+)\}\}", lambda m: values[m.group(1)], text)
     return out
 
 
-def updated_text():
-    """The date in site.json, written out."""
+def page_date(name):
+    """The day the text of a page last changed, which for a policy is not the day of the last release."""
+    return site.get("page_dates", {}).get(name, site["updated"])
+
+
+def updated_text(name):
+    """That date, written out."""
     months = T("January February March April May June July August September October November December").split()
-    y, m, d = site["updated"].split("-")
+    y, m, d = page_date(name).split("-")
     return T("{month} {day}, {year}").format(month=months[int(m) - 1], day=int(d), year=y)
 
 
@@ -631,7 +659,7 @@ def build_static_pages(tools):
     """about, privacy, terms, accessibility and 404: each is a title, a description and a body in source/src/pages.
     The host shows the one 404 page for both languages."""
     for name in STATIC_PAGES + (("404",) if LANG == "en" else ()):
-        text = fill((PAGES / ("" if LANG == "en" else "fr") / f"{name}.html").read_text(encoding="utf-8"), tools)
+        text = fill(name, (PAGES / ("" if LANG == "en" else "fr") / f"{name}.html").read_text(encoding="utf-8"), tools)
         m = re.match(r"<!--\s*title: (.+)\n\s*description: (.+?)\s*-->\n", text)
         check(m, f"pages/{name}.html must start with a comment holding its title and description")
         body = text[m.end():].rstrip("\n")
@@ -643,7 +671,7 @@ def build_static_pages(tools):
             body = about_links(body)
         url = f"{base()}/{name}/"
         kind = "AboutPage" if name == "about" else "WebPage"
-        ld = [ORG, {"@type": kind, "@id": url, "url": url, "name": m.group(1), "description": m.group(2), "inLanguage": LOCALES[LANG], "dateModified": site["updated"], "publisher": {"@id": ORG["@id"]}}, crumbs(("Screenside", f"{SITE_URL}/"), (m.group(1).split(" | ")[0], url))]
+        ld = [ORG, {"@type": kind, "@id": url, "url": url, "name": m.group(1), "description": m.group(2), "inLanguage": LOCALES[LANG], "dateModified": page_date(name), "publisher": {"@id": ORG["@id"]}}, crumbs(("Screenside", f"{SITE_URL}/"), (m.group(1).split(" | ")[0], url))]
         write_page(f"{home_path()[1:]}{name}/index.html", static_page(m.group(1), m.group(2), f"/{name}/", body, ld))
     print(f"static pages ({LANG}): {', '.join(STATIC_PAGES)}{', 404' if LANG == 'en' else ''}")
 
@@ -665,6 +693,9 @@ def font_css(url):
     """The two typefaces. url turns a file name into the address the page loads it from."""
     face = lambda family, file, weights: (f'@font-face {{ font-family: "{family}"; src: url({url(file)}) format("woff2"); font-weight: {weights}; font-display: swap; }}')
     return face("Bricolage Grotesque", "display.woff2", "600 800") + "\n" + face("Atkinson Hyperlegible Next", "text.woff2", "400 700")
+
+
+STARTS = ("merge", "compress", "jpg-to-pdf", "pdf-to-word", "sign")
 
 
 def home_page(html):
@@ -692,6 +723,8 @@ def home_page(html):
     ext = 'target="_blank" rel="noopener noreferrer"'
     for mark, value in {
         "<!--META-->": f'<title>{ESC(title)}</title>\n<meta name="description" content="{ESC(desc)}">\n<link rel="canonical" href="{base()}/">\n{alternates("/")}\n{social(title, desc, base() + "/")}\n{ld}\n<link rel="icon" type="image/svg+xml" href="{icon}">',
+        # five everyday jobs, one press away; an editorial choice, since the page counts nothing
+        "<!--STARTS-->": "".join(f'<a href="#{t["id"]}">{ESC(t["name"])}</a>' for i in STARTS for t in ALL_TOOLS if t["id"] == i),
         "<!--PILLS-->": "\n      ".join(pills), "<!--TOOLS-->": "\n      ".join(sections), "<!--DIRECTORY-->": directory,
         "<!--KOFI-->": f'<div><h3>{T("Support, if you like")}</h3><p>' + T("Screenside is free and stays free. If it saved you time, you can {link}leave a tip on Ko-fi</a>. This is entirely optional and unlocks nothing.").format(link=f'<a href="{ESC(site["kofi"])}" {ext}>') + f'</p></div>' if site.get("kofi") else "",
         # after the home screen, so the page can be read before the typefaces have arrived
@@ -702,7 +735,7 @@ def home_page(html):
         check(html.count(mark) == 1, f"head.html: {mark} must appear exactly once")
         html = html.replace(mark, value)
     html = re.sub(r"<!--ICON:(\w+)-->", lambda m: icon_svg(m.group(1), icons), html)
-    return fill(html, ALL_TOOLS)
+    return fill("home", html, ALL_TOOLS)
 
 
 def build_crawl_files(tools):

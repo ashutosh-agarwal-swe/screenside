@@ -17,6 +17,11 @@ LIVE = BASE == f"https://{HOST}"
 problems = []
 
 
+def unzipped(r):
+    body = r.read()
+    return gzip.decompress(body) if r.headers.get("content-encoding") == "gzip" else body
+
+
 def get(url, tries=3):
     """(status, body, seconds to the first byte); tries again, since one lost connection is not an outage"""
     for left in range(tries - 1, -1, -1):
@@ -24,10 +29,9 @@ def get(url, tries=3):
         try:
             with urllib.request.urlopen(urllib.request.Request(url, headers={"accept-encoding": "gzip", "user-agent": "screenside-monitor"}), timeout=60) as r:
                 wait = time.monotonic() - t
-                body = r.read()
-                return r.status, gzip.decompress(body) if r.headers.get("content-encoding") == "gzip" else body, wait
-        except urllib.error.HTTPError as e:
-            return e.code, e.read(), time.monotonic() - t
+                return r.status, unzipped(r), wait
+        except urllib.error.HTTPError as e:   # the 404 page comes compressed as well
+            return e.code, unzipped(e), time.monotonic() - t
         except OSError:
             if not left:
                 raise

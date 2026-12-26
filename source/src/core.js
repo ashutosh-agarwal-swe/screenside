@@ -75,6 +75,8 @@ const ICON = {
   unlock: "M7 11V8a5 5 0 0 1 9.6-2M6 11h12v9H6z",
   pen: "M4 20l4-1L19 8l-3-3L5 16zM14 7l3 3",
   text: "M5 6V4h14v2M12 4v16M9 20h6",
+  print: "M7 9V4h10v5M7 17H4V9h16v8h-3M7 14h10v6H7z",
+  comment: "M4 5h16v11h-9l-5 4v-4H4zM8 9h8M8 12h5",
   crop: "M7 3v14h14M3 7h14v14",
   drop: "M12 3s6 6.5 6 11a6 6 0 0 1-12 0c0-4.500 6-11 6-11z",
   hash: "M9 4 7 20M17 4l-2 16M4 9h16M3.500 15h16",
@@ -101,6 +103,8 @@ const ic = (n) => `<svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d
 /* a number with a fixed count of decimals */
 const dec = (n, places) => n.toLocaleString("en-US", { minimumFractionDigits: places, maximumFractionDigits: places, useGrouping: false });
 const fmtSize = (n) => (n > 1048576 ? dec(n / 1048576, n > 10485760 ? 0 : 1) + " MB" : Math.max(1, Math.round(n / 1024)) + " KB");
+/* " (2 of 5)" after the name of something being worked on, so the person waiting knows how much is left */
+const nth = (list, x) => (list.length > 1 ? ` (${list.indexOf(x) + 1} of ${list.length})` : "");
 const baseName = (n) => n.replace(/\.[^.]+$/, "");
 const extOf = (n) => (n.match(/\.([^.]+)$/)?.[1] || "").toLowerCase();
 const sleep0 = () => new Promise((r) => setTimeout(r));
@@ -120,7 +124,7 @@ function announce(msg) {
   setTimeout(() => ($("live").textContent = msg), 50);
 }
 /* Dialogs: while one is open the page behind it cannot be reached by keyboard or screen reader, and closing it puts the focus back. */
-const VEILS = ["exportVeil", "pvVeil", "sigVeil", "reportVeil"];
+const VEILS = ["exportVeil", "pvVeil", "sigVeil", "printVeil", "reportVeil"];
 const dialogOpen = () => VEILS.some((id) => $(id).classList.contains("open"));
 let veilFrom = null;
 function openVeil(id, focus) {
@@ -218,7 +222,7 @@ async function withJs(bytes, password, fn) {
     js.destroy?.();
   }
 }
-async function renderPage(js, n, { scale, maxSide, rotation } = {}) {
+async function renderPage(js, n, { scale, maxSide, rotation, intent = "display" } = {}) {
   const pg = await js.getPage(n);
   const rot = rotation == null ? pg.rotate : (pg.rotate + rotation) % 360;
   const v1 = pg.getViewport({ scale: 1, rotation: rot });
@@ -229,7 +233,7 @@ async function renderPage(js, n, { scale, maxSide, rotation } = {}) {
   const cv = document.createElement("canvas");
   cv.width = Math.ceil(vp.width);
   cv.height = Math.ceil(vp.height);
-  await pg.render({ canvas: cv, canvasContext: cv.getContext("2d"), viewport: vp }).promise;
+  await pg.render({ canvas: cv, canvasContext: cv.getContext("2d"), viewport: vp, intent }).promise;
   return { cv, w: v1.width, h: v1.height, scale: s };
 }
 const canvasBlob = (cv, type = "image/png", q) => new Promise((r) => cv.toBlob(r, type, q));

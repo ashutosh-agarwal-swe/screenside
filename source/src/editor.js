@@ -16,6 +16,13 @@
       suffix: "-annotated",
       tip: "Drag across text to highlight it, or pick the pen to draw. Double-click a note to change it.",
     },
+    comment: {
+      tools: ["select", "note", "mark"],
+      start: "note",
+      finish: "Save comments",
+      suffix: "-commented",
+      tip: "Click on a page to comment there, or pick the highlighter and drag across words. The comments are listed beside the pages.",
+    },
     sign: {
       tools: ["select", "sign", "text"],
       start: "sign",
@@ -44,6 +51,8 @@
     text: ["text", "Add text"],
     draw: ["pen", "Draw freehand"],
     highlight: ["mark", "Highlight"],
+    note: ["comment", "Comment on a spot"],
+    mark: ["mark", "Highlight words and comment"],
     rect: ["rect", "Rectangle"],
     ellipse: ["circle", "Ellipse"],
     white: ["white", "Whiteout"],
@@ -52,9 +61,11 @@
     redact: ["bar", "Redaction box"],
     crop: ["crop", "Crop box"],
   };
-  const BOX = new Set(["rect", "ellipse", "highlight", "white", "redact", "crop"]);
+  const BOX = new Set(["rect", "ellipse", "highlight", "mark", "white", "redact", "crop"]);
   const COLORS = ["#101b3f", "#16296b", "#c8102e", "#4b5320", "#f5c518"];
   let ED = {};
+  /* the name put on comments; remembered only while the page is open */
+  let myName = "";
   const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
   const uid = () => "o" + ++ED.seq;
   const snapshot = () => {
@@ -92,6 +103,7 @@
     const old = ED;
     ED = {};
     if (old.js) old.js.destroy?.();
+    $("edNotes").replaceChildren();
     for (const a of old.assets?.values?.() || []) URL.revokeObjectURL(a.url);
     SG.text = "";
     SG.file = null;
@@ -127,12 +139,19 @@
     App.show("editor");
     $("edBar").replaceChildren();
     $("edPages").replaceChildren(h("p", { class: "status" }, "Opening…"));
+    $("edNotes").hidden = true;
+    $("edNotes").replaceChildren();
     setTip("");
     try {
       ED.js = await openJs(entry.bytes);
       for (let i = 1; i <= ED.js.numPages; i++) {
         const vp = (await ED.js.getPage(i)).getViewport({ scale: 1 });
         ED.pages.push({ w: vp.width, h: vp.height });
+      }
+      if (mine.mode === "comment") {
+        const found = await readComments(entry.bytes, mine.js);
+        for (const o of found) o.id = "o" + ++mine.seq;
+        mine.objs = found;
       }
     } catch (e) {
       if (ED !== mine || TV.gen !== gen) return;
@@ -142,11 +161,201 @@
       return;
     }
     if (ED !== mine || TV.gen !== gen) return;
+    $("edNotes").hidden = ED.mode !== "comment";
     ED.zoom = clamp(Math.round((($("edPages").clientWidth - 48) / ED.pages[0].w) * 20) / 20, 0.4, 1.5);
     buildBar();
     buildPages();
     setTip(ED.m.tip);
     if (ED.mode === "sign" && !ED.sig) openSig();
+    if (ED.mode === "comment") drawNotes();
+  }
+
+  /* ---- comments: the list beside the pages ---- */
+  /* a comment made now can be changed in place; one that was in the file can be answered or removed, not reworded */
+  const changedHere = (o) => o.type !== "old" || o.gone || o.replies.some((r) => !r.key || r.gone);
+  const byPlace = (a, b) => a.page - b.page || a.y - b.y || a.x - b.x;
+  const when = (t) => (t ? new Date(t).toLocaleString(document.documentElement.lang, { dateStyle: "medium", timeStyle: "short" }) : "");
+  function writeBox(c, id, label) {
+    let was = null;
+    return h("textarea", {
+      id,
+      value: c.text,
+      "aria-label": label,
+      placeholder: label,
+      /* one step of Undo for everything typed in one go */
+      onfocus: () => (was = JSON.stringify(ED.objs)),
+      oninput: (e) => {
+        if (was) {
+          ED.undo.push(was);
+          was = null;
+          buildBar();
+        }
+        c.text = e.target.value;
+      },
+    });
+  }
+  function drawNotes() {
+    const root = $("edNotes"),
+      list = [...ED.objs].sort(byPlace),
+      top = root.scrollTop;
+    const head = (c, go) =>
+      h(
+        "div",
+        { class: "cm-head" },
+        h("b", {}, c.by || (c.type === "old" || c.key ? "No name" : "You")),
+        h("span", {}, when(c.at)),
+        go && h("button", { class: "cm-go", onclick: () => pickNote(go.id, "page") }, `Page ${go.page + 1}`),
+      );
+    const flip = (c, id) => h("button", { class: "btn small", id, onclick: () => removeNote(c, id) }, c.gone ? "Keep it" : "Delete");
+    const thread = (o) =>
+      h(
+        "li",
+        { class: "cm" + (o.id === ED.sel ? " sel" : "") + (o.gone ? " gone" : ""), "data-id": o.id, onfocusin: () => pickNote(o.id) },
+        head(o, o),
+        o.said && h("p", { class: "cm-said" }, o.said),
+        o.type === "old"
+          ? h("p", {}, o.text || `${COMMENT_KINDS[o.kind]}, no words`)
+          : writeBox(o, "cm-" + o.id, o.type === "note" ? "Write your comment" : "Write your comment, or leave only the highlight"),
+        o.replies.map((r, k) =>
+          h(
+            "div",
+            { class: "cm-re" + (r.gone ? " gone" : "") },
+            head(r),
+            r.key ? h("p", {}, r.text) : writeBox(r, `cm-${o.id}-${k}`, "Write your answer"),
+            !o.gone && h("div", { class: "cm-do" }, flip(r, `rm-${o.id}-${k}`)),
+          ),
+        ),
+        o.gone && h("p", { class: "say" }, "Leaves the file when you save, with its answers."),
+        h(
+          "div",
+          { class: "cm-do" },
+          !o.gone && h("button", { class: "btn small", onclick: () => answer(o) }, "Answer"),
+          flip(o, "rm-" + o.id),
+        ),
+      );
+    root.replaceChildren(
+      h("h2", {}, list.length ? `Comments (${list.length})` : "Comments"),
+      h(
+        "label",
+        { class: "cm-name", for: "cmName" },
+        "Your name, shown on your comments",
+        h("input", {
+          type: "text",
+          id: "cmName",
+          value: myName,
+          autocomplete: "name",
+          placeholder: "Optional",
+          oninput: (e) => {
+            myName = e.target.value.trim();
+            for (const o of ED.objs) for (const c of [o, ...o.replies]) if (!c.key) c.by = myName;
+          },
+          /* the names in the list follow once the name is written */
+          onchange: () => setTimeout(() => ED.mode === "comment" && drawNotesKeepingPlace()),
+        }),
+      ),
+      list.length
+        ? h("ul", { class: "cm-list" }, list.map(thread))
+        : h("p", { class: "say" }, "No comments yet. Click on the page where you want to say something."),
+      (list.length && h("button", { class: "btn", html: ic("copy") + "Copy all as text", onclick: () => copyText(notesAsText()) })) || "",
+    );
+    root.scrollTop = top;
+  }
+  function drawNotesKeepingPlace() {
+    const id = $("edNotes").contains(document.activeElement) && document.activeElement.id;
+    drawNotes();
+    if (id) $(id)?.focus({ preventScroll: true });
+  }
+  const notesAsText = () =>
+    [...ED.objs]
+      .sort(byPlace)
+      .filter((o) => !o.gone)
+      .map((o) => {
+        const line = (c) => [c.by, when(c.at)].filter(Boolean).join(", ");
+        return [
+          `Page ${o.page + 1}. ${line(o)}`,
+          o.said && `"${o.said}"`,
+          o.text || (o.kind ? COMMENT_KINDS[o.kind] : ""),
+          ...o.replies.filter((r) => !r.gone && r.text).map((r) => `    ${line(r)}: ${r.text}`),
+        ]
+          .filter(Boolean)
+          .join("\n");
+      })
+      .join("\n\n");
+  /* marks one comment in the list and on its page, and brings the other of the two into view */
+  function pickNote(id, show) {
+    const o = ED.objs.find((x) => x.id === id);
+    if (!o) return;
+    if (ED.sel !== id) {
+      ED.sel = id;
+      for (const li of $("edNotes").querySelectorAll(".cm")) li.classList.toggle("sel", li.dataset.id === id);
+      buildBar();
+      redrawAll();
+    }
+    if (show === "page") {
+      const root = $("edPages"),
+        el = ED.pages[o.page].el;
+      root.scrollTo({ top: el.offsetTop - root.offsetTop + o.y * ED.zoom - root.clientHeight / 3 });
+      el.focus({ preventScroll: true });
+    } else if (show === "list") $("edNotes").querySelector(".cm.sel")?.scrollIntoView({ block: "nearest" });
+  }
+  function startWriting(id) {
+    drawNotes();
+    $(id)?.closest(".cm").scrollIntoView({ block: "nearest" });
+    $(id)?.focus({ preventScroll: true });
+  }
+  function answer(o) {
+    snapshot();
+    o.replies.push({ text: "", by: myName, at: Date.now() });
+    ED.sel = o.id;
+    buildBar();
+    redrawAll();
+    startWriting(`cm-${o.id}-${o.replies.length - 1}`);
+  }
+  /* one that was in the file is only crossed out until the file is saved, so it can be kept after all; one made now just goes */
+  function removeNote(c, id) {
+    snapshot();
+    if (c.key) c.gone = !c.gone;
+    else {
+      ED.objs = ED.objs.filter((o) => o !== c);
+      for (const o of ED.objs) o.replies = o.replies.filter((r) => r !== c);
+      if (ED.sel === c.id) ED.sel = null;
+    }
+    buildBar();
+    redrawAll();
+    drawNotes();
+    ($(id) || $("edNotes").querySelector(".btn") || $("cmName")).focus({ preventScroll: true });
+  }
+  const newNote = (o) => ({ ...o, text: "", by: myName, at: Date.now(), replies: [] });
+  function putNote(i, x, y) {
+    const P = ED.pages[i],
+      o = newNote({ id: uid(), type: "note", page: i, x: clamp(x, 0, P.w - 20), y: clamp(y, 0, P.h - 20), w: 20, h: 20 });
+    snapshot();
+    ED.objs.push(o);
+    ED.sel = o.id;
+    buildBar();
+    redrawAll();
+    startWriting("cm-" + o.id);
+  }
+  $("edNotes").addEventListener("keydown", (e) => {
+    if (e.key !== "Escape") return;
+    const o = ED.objs.find((x) => x.id === ED.sel);
+    ED.pages[o ? o.page : 0]?.el.focus({ preventScroll: true });
+  });
+  /* the highlighter takes the words under the box; on a scan, which has none, it keeps the box */
+  async function takeWords(o) {
+    const mine = ED,
+      page = await mine.js.getPage(o.page + 1),
+      got = wordsUnder(await page.getTextContent(), page.getViewport({ scale: 1 }), o);
+    if (ED !== mine || !ED.objs.includes(o)) return;
+    if (got.quads.length) {
+      o.quads = got.quads;
+      o.said = got.said.slice(0, 300);
+      const x = Math.min(...o.quads.map((q) => q[0])),
+        y = Math.min(...o.quads.map((q) => q[1]));
+      Object.assign(o, { w: Math.max(...o.quads.map((q) => q[0] + q[2])) - x, h: Math.max(...o.quads.map((q) => q[1] + q[3])) - y, x, y });
+    } else if (o.h < 6) o.h = 12;
+    redrawAll();
+    startWriting("cm-" + o.id);
   }
 
   /* toolbar */
@@ -309,6 +518,8 @@
         onclick: () => setZoom(ED.zoom + 0.15),
       }),
     );
+    if (["read", "comment"].includes(ED.mode))
+      bar.push(h("button", { class: "btn", title: "Print (Ctrl+P)", html: ic("print") + "Print", onclick: () => App.print() }));
     if (m.finish)
       bar.push(
         h("button", { class: "btn primary", id: "edFinish", html: ic("check") + m.finish, onclick: finish, disabled: !!ED.building }),
@@ -377,9 +588,15 @@
     ED.sel = null;
     buildBar();
     redrawAll();
+    if (ED.mode === "comment") drawNotes();
   }
   function delSel() {
     if (!ED.sel) return;
+    if (ED.mode === "comment")
+      return removeNote(
+        ED.objs.find((o) => o.id === ED.sel),
+        "rm-" + ED.sel,
+      );
     snapshot();
     ED.objs = ED.objs.filter((o) => o.id !== ED.sel);
     ED.sel = null;
@@ -594,6 +811,14 @@
     else if (o.type === "ellipse")
       s = `<ellipse cx="${b.x + b.w / 2}" cy="${b.y + b.h / 2}" rx="${b.w / 2}" ry="${b.h / 2}" fill="none" stroke="${o.color}" stroke-width="${o.width}"/>`;
     else if (o.type === "highlight") s = `<rect ${box} fill="${o.color}" fill-opacity=".38" style="mix-blend-mode:multiply"/>`;
+    else if (o.type === "mark")
+      s = (o.quads || [[b.x, b.y, b.w, b.h]])
+        .map((q) => `<rect x="${q[0]}" y="${q[1]}" width="${q[2]}" height="${q[3]}" fill="#ffd640" style="mix-blend-mode:multiply"/>`)
+        .join("");
+    else if (o.type === "note")
+      s = `<g transform="translate(${b.x} ${b.y}) scale(${b.w / 20})"><path d="M1.5 14V1.5h17V14H10l-4.5 4.500V14z" fill="#ffcc38" stroke="#0f1b45" stroke-linejoin="round"/><path d="M5 5.500h10M5 9.500h7" stroke="#0f1b45"/></g>`;
+    else if (o.type === "old" && o.gone)
+      s = `<rect ${box} fill="#fff" fill-opacity=".75"/><path d="M${b.x} ${b.y}l${b.w} ${b.h}M${b.x + b.w} ${b.y}l${-b.w} ${b.h}" stroke="#c8102e" stroke-width="1.5"/>`;
     else if (o.type === "white") s = `<rect ${box} fill="#fff" stroke="#b9c0cf" stroke-width=".6" stroke-dasharray="3 2"/>`;
     else if (o.type === "redact") s = `<rect ${box} fill="#000"/>`;
     else if (o.type === "crop")
@@ -604,13 +829,14 @@
         ? ""
         : `<rect x="${b.x - 3}" y="${b.y - 3}" width="${b.w + 6}" height="${b.h + 6}" fill="none" pointer-events="all"/>`;
     const mark = sel
-      ? `<rect x="${b.x - 3}" y="${b.y - 3}" width="${b.w + 6}" height="${b.h + 6}" fill="none" stroke="#16296b" stroke-width="1" stroke-dasharray="4 3" pointer-events="none"/>${o.type === "ink" ? "" : `<rect data-h="1" x="${b.x + b.w - 3}" y="${b.y + b.h - 3}" width="10" height="10" rx="2" fill="#16296b" stroke="#fff" stroke-width="1" style="cursor:nwse-resize"/>`}`
+      ? `<rect x="${b.x - 3}" y="${b.y - 3}" width="${b.w + 6}" height="${b.h + 6}" fill="none" stroke="#16296b" stroke-width="1" stroke-dasharray="4 3" pointer-events="none"/>${o.type === "ink" || o.replies ? "" : `<rect data-h="1" x="${b.x + b.w - 3}" y="${b.y + b.h - 3}" width="10" height="10" rx="2" fill="#16296b" stroke="#fff" stroke-width="1" style="cursor:nwse-resize"/>`}`
       : "";
     return `<g data-id="${o.id}" style="cursor:${ED.cur === "select" || sel ? "move" : "inherit"};touch-action:none">${hit}${s}${mark}</g>`;
   }
   function drawObjs(i) {
     const P = ED.pages[i];
     if (!P?.svg) return;
+    P.svg.classList.toggle("pan", ED.mode === "read" || (ED.mode === "comment" && ED.cur !== "mark"));
     P.svg.style.cursor = ED.mode === "read" ? "" : ED.cur === "select" ? "default" : ED.cur === "text" ? "text" : "crosshair";
     P.svg.innerHTML = ED.objs
       .filter((o) => (o.page === i || (o.type === "crop" && ED.cropAll)) && ED.edit?.o !== o)
@@ -683,6 +909,19 @@
       g = e.target.closest("g[data-id]"),
       hit = g && ED.objs.find((o) => o.id === g.dataset.id),
       cur = ED.cur;
+    /* a click on a comment picks it. Only one made now can be moved, and one on words stays on its words. */
+    if (ED.mode === "comment" && hit && (cur === "select" || hit.type === "note" || hit.kind === "Text")) {
+      pickNote(hit.id, "list");
+      if (hit.type !== "note") return;
+    } else if (ED.mode === "comment" && cur === "select") {
+      ED.sel = null;
+      drawNotes();
+    }
+    if (cur === "note" && !hit?.replies) {
+      /* the comment is placed when the finger or button comes up, so a page can still be scrolled by swiping it */
+      ED.act = { kind: "tap", i, p0: p, at: [e.clientX, e.clientY] };
+      return;
+    }
     if (hit && (cur === "select" || hit.id === ED.sel)) {
       snapshot();
       ED.sel = hit.id;
@@ -723,7 +962,7 @@
     } else if (BOX.has(cur)) {
       snapshot();
       if (cur === "crop") ED.objs = ED.objs.filter((o) => !(o.type === "crop" && (ED.cropAll || o.page === i)));
-      const o = {
+      let o = {
         id: uid(),
         type: cur,
         page: i,
@@ -734,6 +973,10 @@
         color: cur === "highlight" ? (ED.color === COLORS[0] ? "#f5c518" : ED.color) : ED.color,
         width: ED.width,
       };
+      if (cur === "mark") {
+        o = newNote(o);
+        ED.sel = o.id;
+      }
       ED.objs.push(o);
       ED.act = { kind: "box", o, p0: p, i, svg };
     } else if (cur === "image" || cur === "sign") {
@@ -767,6 +1010,10 @@
   $("edPages").addEventListener("pointermove", (e) => {
     const a = ED.act;
     if (!a) return;
+    if (a.kind === "tap") {
+      if (Math.hypot(e.clientX - a.at[0], e.clientY - a.at[1]) > 8) ED.act = null;
+      return;
+    }
     const p = pt(e, a.svg),
       o = a.o;
     if (a.kind === "move") {
@@ -801,14 +1048,16 @@
     }
     o.type === "crop" ? redrawAll() : drawObjs(a.i);
   });
-  const endAct = () => {
+  const endAct = (e) => {
     const a = ED.act;
     if (!a) return;
     ED.act = null;
-    if (a.kind === "box" && (a.o.w < 4 || a.o.h < 4)) {
+    if (a.kind === "tap") return e.type === "pointerup" ? putNote(a.i, a.p0.x - 5, a.p0.y - 18) : undefined;
+    if (a.kind === "box" && (a.o.w < 4 || (a.o.h < 4 && a.o.type !== "mark"))) {
       ED.objs = ED.objs.filter((o) => o !== a.o);
       ED.undo.pop();
-    }
+      if (ED.sel === a.o.id) ED.sel = null;
+    } else if (a.o.type === "mark") takeWords(a.o).catch(() => startWriting("cm-" + a.o.id));
     if ((a.kind === "move" || a.kind === "resize") && !a.moved) ED.undo.pop();
     buildBar();
     redrawAll();
@@ -838,6 +1087,12 @@
   };
   const say = (o) => {
     const b = bbox(o);
+    if (o.replies) {
+      pickNote(o.id, "list");
+      return setTip(
+        `Comment selected: ${o.text || o.said || COMMENT_KINDS[o.kind] || "no words yet"}. Enter goes to it in the list, Delete removes it.`,
+      );
+    }
     setTip(
       `${NAMES[o.type]}${o.type === "text" ? ` "${o.text.slice(0, 40)}"` : ""} selected, ${Math.round(b.x)} points from the left and ${Math.round(b.y)} from the top. Arrow keys move it, Shift moves further, + and - resize, Delete removes.`,
     );
@@ -862,6 +1117,9 @@
         color: cur === "highlight" && ED.color === COLORS[0] ? "#f5c518" : ED.color,
         width: ED.width,
       };
+    } else if (cur === "note") {
+      putNote(i, P.w / 2 - 10, P.h / 2 - 10);
+      return true;
     } else if (cur === "text") {
       snapshot();
       o = { id: uid(), type: "text", page: i, x: P.w * 0.3, y: P.h / 2, text: "", size: ED.fsz, color: ED.color, w: 40, h: ED.fsz * 1.2 };
@@ -883,9 +1141,11 @@
       );
       return true;
     }
+    if (cur === "mark") o = newNote({ ...o, h: 14 });
     ED.objs.push(o);
     ED.sel = o.id;
     if (ED.m.tools.includes("select")) ED.cur = "select";
+    if (cur === "mark") drawNotes();
     buildBar();
     redrawAll();
     say(o);
@@ -895,6 +1155,10 @@
     const here = ED.objs.filter((o) => o.page === i || (o.type === "crop" && ED.cropAll)),
       o = here.find((x) => x.id === ED.sel);
     if (e.key === "Enter") {
+      if (o?.replies) {
+        ($("cm-" + o.id) || $("edNotes").querySelector(".cm.sel .btn"))?.focus();
+        return true;
+      }
       if (o?.type === "text" && ED.cur === "select") {
         snapshot();
         editText(o);
@@ -914,6 +1178,8 @@
       d = { ArrowLeft: [-step, 0], ArrowRight: [step, 0], ArrowUp: [0, -step], ArrowDown: [0, step] }[e.key],
       grow = { "+": 1.05, "=": 1.05, "-": 1 / 1.05, _: 1 / 1.05 }[e.key];
     if (!o || (!d && !grow)) return false;
+    /* a comment on words, or one that was in the file, stays where it is */
+    if (o.quads || o.type === "old" || (o.type === "note" && grow)) return true;
     snapshot();
     const P = ED.pages[i];
     if (d) {
@@ -1468,8 +1734,24 @@
       note: `Cropped ${n} page${n === 1 ? "" : "s"}. The content outside the box is hidden, not removed. Use Redact PDF to remove it`,
     };
   }
+  async function exportComments(J) {
+    const n = J.objs.filter((o) => !o.gone).length;
+    return {
+      data: await writeComments(J.entry.bytes, J.js, J.objs),
+      note: n ? `Saved with ${plural(n, "comment")}` : "Every comment was removed",
+    };
+  }
   async function finish() {
     commitText();
+    if (ED.mode === "comment") {
+      const blank = ED.objs.find((o) => o.type === "note" && !o.text.trim());
+      if (blank) {
+        pickNote(blank.id, "list");
+        $("cm-" + blank.id).focus();
+        return toast("This comment has no words yet. Write it, or delete it.");
+      }
+      if (!ED.objs.some(changedHere)) return toast("Nothing has been added yet.");
+    }
     const mode = ED.mode,
       need = mode === "redact" ? "redact" : mode === "crop" ? "crop" : null;
     if (need ? !ED.objs.some((o) => o.type === need) : !ED.objs.length)
@@ -1512,7 +1794,9 @@
           ? await exportRedact(J)
           : mode === "crop"
             ? await exportCrop(J)
-            : { data: await exportEdits(J), note: "Changes applied" };
+            : mode === "comment"
+              ? await exportComments(J)
+              : { data: await exportEdits(J), note: "Changes applied" };
       if (!here()) return;
       if (state() !== key) {
         done();
@@ -1536,6 +1820,11 @@
     release,
     get state() {
       return ED;
+    },
+    when,
+    /* is there work here that leaving would lose? */
+    get dirty() {
+      return ED.mode === "comment" ? ED.objs.some(changedHere) : !!ED.objs?.length;
     },
   };
 }

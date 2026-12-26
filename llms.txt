@@ -1,6 +1,6 @@
 # Screenside
 
-> 109 free PDF, image, text and developer tools that run entirely in the browser. Files are opened and changed on the visitor's own device and are never uploaded. No account, no cookies, no tracking. Open source under the AGPL-3.0. Works offline as a single HTML file. The whole site is also in French at https://screenside.ca/fr/, with the same page names.
+> 110 free PDF, image, text and developer tools that run entirely in the browser. Files are opened and changed on the visitor's own device and are never uploaded. No account, no cookies, no tracking. Open source under the AGPL-3.0. Works offline as a single HTML file. The whole site is also in French at https://screenside.ca/fr/, with the same page names.
 
 Screenside is made by Screenside Signals, an independent studio in New Brunswick, Canada.
 
@@ -50,8 +50,9 @@ Screenside is made by Screenside Signals, an independent studio in New Brunswick
 - [Watermark PDF](https://screenside.ca/watermark/): Stamp text such as DRAFT or CONFIDENTIAL across pages.
 - [PDF Form Filler](https://screenside.ca/form-filler/): Fill in a PDF's form fields and save the answers.
 - [Edit PDF](https://screenside.ca/edit/): Add text, shapes, pictures and freehand marks on top of the pages.
+- [Comment on PDF](https://screenside.ca/comment/): Leave comments in the margin or on highlighted words, and read and answer the ones already there.
 - [PDF Annotator](https://screenside.ca/annotate/): Highlight, draw and write notes on a PDF.
-- [PDF Reader](https://screenside.ca/reader/): Open and read a PDF, with zoom.
+- [PDF Reader](https://screenside.ca/reader/): Open, read and print a PDF, with or without its comments.
 - [Crop PDF](https://screenside.ca/crop/): Drag a box around what to keep and hide the rest from view.
 - [Redact PDF](https://screenside.ca/redact/): Black out sensitive areas for good.
 - [Stamp Pages](https://screenside.ca/stamp/): Print the same text on every page, with an automatic counter — Bates numbers, case names, dates.

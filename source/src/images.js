@@ -458,7 +458,7 @@ tool({
     const out = [],
       rows = [];
     for (const f of files) {
-      progress(`Reading ${f.name}…`);
+      progress(`Reading ${f.name}${nth(files, f)}…`);
       const b = await readBytes(f.file),
         ex = readExif(b),
         ext = extOf(f.name);
@@ -869,7 +869,7 @@ tool({
   async run({ files, opts: o, progress }) {
     const cvs = [];
     for (const f of files) {
-      progress(`Reading ${f.name}…`);
+      progress(`Reading ${f.name}${nth(files, f)}…`);
       cvs.push(await toCanvas(f.file));
     }
     const gap = Math.max(0, o.gap | 0),
