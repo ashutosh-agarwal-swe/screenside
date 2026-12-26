@@ -93,6 +93,7 @@ test("with the comments: numbers on the pages, marks printed though the file doe
   assert.ok((await dots(0, WHITE)) > 3e6, "white paper is white, so the printer leaves it alone");
 });
 test("without the comments: only the pages, clean, with form answers kept and nothing removed from the file", async () => {
+  await start("comment", await commented());
   await press();
   await page.uncheck("#prNotes");
   assert.match(await page.locator("#prSay").innerText(), /Nothing is deleted/);
@@ -110,8 +111,10 @@ test("without the comments: only the pages, clean, with form answers kept and no
 });
 test("on paper each sheet is one page of the right size, and nothing of the site prints", async (t) => {
   if (browser.browserType().name() !== "chromium") return t.skip("only Chromium can print to a file here");
+  await start("comment", await commented());
   await printed(async () => {
     await press();
+    await page.check("#prNotes");
     await page.click("#prGo");
   });
   const doc = await PL.PDFDocument.load(await page.pdf({ preferCSSPageSize: true }));
@@ -123,7 +126,10 @@ test("on paper each sheet is one page of the right size, and nothing of the site
     );
 });
 test("the sheets are thrown away at the next key or click, and the page gets its title back", async () => {
+  await start("reader", await makePdf([["One"]]));
+  await printed(press);
   assert.equal(await page.title(), "lease");
+  assert.equal(await page.locator("#paper img").count(), 1);
   await page.keyboard.press("Shift");
   assert.equal(await page.locator("#paper img").count(), 0);
   assert.match(await page.title(), /Screenside/);

@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-3kOsiDO3xM9vYwQ8OQpf3zpNSpALxhFBTniL1bUe/W0=' 'sha256-bQeEvHym/dlQR+Q62aLm2QVad0OkCRc+Z22lEciitt4=' 'wasm-unsafe-eval' blob:; worker-src blob:; child-src blob:; style-src 'unsafe-inline'; img-src blob: data:; connect-src 'none'; font-src data:; media-src 'none'; object-src 'none'; frame-src 'none'; manifest-src 'none'; form-action 'none'; base-uri 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-3kOsiDO3xM9vYwQ8OQpf3zpNSpALxhFBTniL1bUe/W0=' 'sha256-FFbWSaooORASdyRPleuJdqxXHZW3HyW2naQ5wWpIgEI=' 'wasm-unsafe-eval' blob:; worker-src blob:; child-src blob:; style-src 'unsafe-inline'; img-src blob: data:; connect-src 'none'; font-src data:; media-src 'none'; object-src 'none'; frame-src 'none'; manifest-src 'none'; form-action 'none'; base-uri 'none'">
 <meta name="referrer" content="no-referrer">
 <meta name="theme-color" content="#f5b91f" media="(prefers-color-scheme: light)">
 <meta name="theme-color" content="#14235c" media="(prefers-color-scheme: dark)">
@@ -10479,6 +10479,7 @@ async function printCopy(bytes, withComments) {
   /* ---- comments: the list beside the pages ---- */
   /* a comment made now can be changed in place; one that was in the file can be answered or removed, not reworded */
   const changedHere = (o) => o.type !== "old" || o.gone || o.replies.some((r) => !r.key || r.gone);
+  const isMine = (c) => !c.key;
   const byPlace = (a, b) => a.page - b.page || a.y - b.y || a.x - b.x;
   const when = (t) => (t ? new Date(t).toLocaleString(document.documentElement.lang, { dateStyle: "medium", timeStyle: "short" }) : "");
   function writeBox(c, id, label) {
@@ -10508,7 +10509,7 @@ async function printCopy(bytes, withComments) {
       h(
         "div",
         { class: "cm-head" },
-        h("b", {}, c.by || (c.type === "old" || c.key ? "No name" : "You")),
+        h("b", { class: isMine(c) ? "mine" : "" }, c.by || (isMine(c) ? "You" : "No name")),
         h("span", {}, when(c.at)),
         go && h("button", { class: "cm-go", onclick: () => pickNote(go.id, "page") }, `Page ${go.page + 1}`),
       );
@@ -10553,10 +10554,10 @@ async function printCopy(bytes, withComments) {
           placeholder: "Optional",
           oninput: (e) => {
             myName = e.target.value.trim();
-            for (const o of ED.objs) for (const c of [o, ...o.replies]) if (!c.key) c.by = myName;
+            for (const o of ED.objs) for (const c of [o, ...o.replies]) if (isMine(c)) c.by = myName;
+            /* changed in place: redrawing the list here would swallow a click already on its way to one of its buttons */
+            for (const el of root.querySelectorAll(".mine")) el.textContent = myName || "You";
           },
-          /* the names in the list follow once the name is written */
-          onchange: () => setTimeout(() => ED.mode === "comment" && drawNotesKeepingPlace()),
         }),
       ),
       list.length
@@ -10565,11 +10566,6 @@ async function printCopy(bytes, withComments) {
       (list.length && h("button", { class: "btn", html: ic("copy") + "Copy all as text", onclick: () => copyText(notesAsText()) })) || "",
     );
     root.scrollTop = top;
-  }
-  function drawNotesKeepingPlace() {
-    const id = $("edNotes").contains(document.activeElement) && document.activeElement.id;
-    drawNotes();
-    if (id) $(id)?.focus({ preventScroll: true });
   }
   const notesAsText = () =>
     [...ED.objs]

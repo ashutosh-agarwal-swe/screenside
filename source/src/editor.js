@@ -173,6 +173,7 @@
   /* ---- comments: the list beside the pages ---- */
   /* a comment made now can be changed in place; one that was in the file can be answered or removed, not reworded */
   const changedHere = (o) => o.type !== "old" || o.gone || o.replies.some((r) => !r.key || r.gone);
+  const isMine = (c) => !c.key;
   const byPlace = (a, b) => a.page - b.page || a.y - b.y || a.x - b.x;
   const when = (t) => (t ? new Date(t).toLocaleString(document.documentElement.lang, { dateStyle: "medium", timeStyle: "short" }) : "");
   function writeBox(c, id, label) {
@@ -202,7 +203,7 @@
       h(
         "div",
         { class: "cm-head" },
-        h("b", {}, c.by || (c.type === "old" || c.key ? "No name" : "You")),
+        h("b", { class: isMine(c) ? "mine" : "" }, c.by || (isMine(c) ? "You" : "No name")),
         h("span", {}, when(c.at)),
         go && h("button", { class: "cm-go", onclick: () => pickNote(go.id, "page") }, `Page ${go.page + 1}`),
       );
@@ -247,10 +248,10 @@
           placeholder: "Optional",
           oninput: (e) => {
             myName = e.target.value.trim();
-            for (const o of ED.objs) for (const c of [o, ...o.replies]) if (!c.key) c.by = myName;
+            for (const o of ED.objs) for (const c of [o, ...o.replies]) if (isMine(c)) c.by = myName;
+            /* changed in place: redrawing the list here would swallow a click already on its way to one of its buttons */
+            for (const el of root.querySelectorAll(".mine")) el.textContent = myName || "You";
           },
-          /* the names in the list follow once the name is written */
-          onchange: () => setTimeout(() => ED.mode === "comment" && drawNotesKeepingPlace()),
         }),
       ),
       list.length
@@ -259,11 +260,6 @@
       (list.length && h("button", { class: "btn", html: ic("copy") + "Copy all as text", onclick: () => copyText(notesAsText()) })) || "",
     );
     root.scrollTop = top;
-  }
-  function drawNotesKeepingPlace() {
-    const id = $("edNotes").contains(document.activeElement) && document.activeElement.id;
-    drawNotes();
-    if (id) $(id)?.focus({ preventScroll: true });
   }
   const notesAsText = () =>
     [...ED.objs]

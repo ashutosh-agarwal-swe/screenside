@@ -24,7 +24,9 @@ const paste = (target, name, type, bytes) =>
     ([sel, name, type, bytes]) => {
       const data = new DataTransfer();
       data.items.add(new File([new Uint8Array(bytes)], name, { type }));
-      const e = new ClipboardEvent("paste", { clipboardData: data, bubbles: true, cancelable: true });
+      /* the clipboard is put on the event by hand, since not every browser takes one through ClipboardEvent's constructor */
+      const e = new Event("paste", { bubbles: true, cancelable: true });
+      Object.defineProperty(e, "clipboardData", { value: data });
       document.querySelector(sel).dispatchEvent(e);
       return e.defaultPrevented;
     },

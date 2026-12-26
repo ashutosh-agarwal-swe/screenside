@@ -122,7 +122,8 @@ test("comments already in a file are listed with their answers, and program mark
 test("an answer is tied to the comment it answers", async () => {
   await start(page, await reviewed());
   await page.fill("#cmName", "Ada");
-  await page.locator(".cm", { hasText: "Too long" }).getByRole("button", { name: "Answer" }).click();
+  /* pressed as a person does it: a tenth of a second between down and up, straight from the name box */
+  await page.locator(".cm", { hasText: "Too long" }).getByRole("button", { name: "Answer" }).click({ delay: 120 });
   await page.keyboard.type("Agreed, sixty.");
   const got = await comments(await finish(page)),
     mine = got.find((c) => c.text === "Agreed, sixty."),
@@ -130,6 +131,17 @@ test("an answer is tied to the comment it answers", async () => {
   assert.equal(got.length, 6);
   assert.equal(mine.d.get(N("IRT")), asked.ref);
   assert.equal(mine.by, "Ada");
+});
+test("a name typed late appears on the comments made before it, and only on those", async () => {
+  await start(page, await reviewed());
+  await page.fill("#cmName", "");
+  await page.locator(".cm", { hasText: "Fine by me" }).getByRole("button", { name: "Answer" }).click({ delay: 120 });
+  await page.keyboard.type("Good");
+  assert.deepEqual(await page.locator(".cm-head .mine").allInnerTexts(), ["You"]);
+  await page.fill("#cmName", "Grace");
+  assert.deepEqual(await page.locator(".cm-head .mine").allInnerTexts(), ["Grace"]);
+  assert.match(await page.locator("#edNotes").innerText(), /Blaise[\s\S]*Marie/);
+  assert.equal((await comments(await finish(page))).find((c) => c.text === "Good").by, "Grace");
 });
 test("a deleted comment leaves the file with its answers and pop-up, words included; Keep it changes that", async () => {
   await start(page, await reviewed());
