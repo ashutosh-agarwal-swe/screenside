@@ -819,7 +819,11 @@ function paintLeaf(cv, pages) {
     page.replaceChildren(cv);
   } else
     page.replaceChildren(
-      h("span", { class: "kind", "aria-hidden": "true" }, state ? state[0].toUpperCase() + state.slice(1) : extOf(f.name) || "File"),
+      h(
+        "span",
+        { class: "kind", "aria-hidden": "true" },
+        state ? { locked: "Locked", damaged: "Damaged" }[state] : extOf(f.name) || "File",
+      ),
     );
   const size = fmtSize(files.reduce((n, x) => n + x.size, 0));
   tag.replaceChildren(
@@ -847,8 +851,12 @@ function paintLeaf(cv, pages) {
 }
 /* every word typed must appear somewhere in the tool's name, description or keywords, in any order */
 const matchesTool = (t, q) => {
-  const text = (t.name + " " + t.desc + " " + (t.keys || "")).toLowerCase();
-  return q.split(/\s+/).every((w) => text.includes(w));
+  /* accents do not matter: "numeriser" finds "Numériser" */
+  const plain = (s) => s.toLowerCase().normalize("NFD").replace(/\p{M}/gu, "").replace(/’/g, "'"),
+    text = plain(t.name + " " + t.desc + " " + (t.keys || ""));
+  return plain(q)
+    .split(/\s+/)
+    .every((w) => text.includes(w));
 };
 function buildHome() {
   const pills = [...$("catBar").children],

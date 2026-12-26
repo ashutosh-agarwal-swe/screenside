@@ -135,7 +135,7 @@ const FIT_RASTER = [
 const bytesText = (n) => n.toLocaleString("en-US") + " bytes";
 const decSize = (n) =>
   n >= 1e6
-    ? (Math.ceil(n / 1e4) / 100).toFixed(2) + " MB"
+    ? dec(Math.ceil(n / 1e4) / 100, 2) + " MB"
     : Math.ceil(n / 1000) + " KB"; /* decimal units, rounded up, to match the limit as typed */
 tool({
   id: "fit-size",

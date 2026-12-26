@@ -376,6 +376,8 @@ body.filedrag .dropveil.on { display: grid; }
 .toasts { position: fixed; left: 50%; bottom: 46px; transform: translateX(-50%); z-index: 90; display: flex; flex-direction: column; gap: 8px; align-items: center; width: min(520px, calc(100% - 32px)); pointer-events: none; }
 .toast { background: var(--ink); color: var(--desk); border-radius: 6px; padding: 9px 14px; box-shadow: 0 8px 24px rgba(0,0,0,.25); max-width: 100%; }
 @media (max-width: 1180px) { .top .tagline { display: none; } }
+/* the header keeps to one line: short words on small phones, and sooner in French, whose words are longer */
+.short { display: none; }
 @media (max-width: 1000px) {
   .shelf { grid-template-columns: minmax(0, 1fr); padding: 0 var(--edge) 48px; }
   .cat-bar { position: sticky; top: 0; z-index: 2; flex-direction: row; gap: 4px; margin: 0 calc(var(--edge) * -1) 24px; padding: 10px var(--edge); overflow-x: auto; background: var(--desk); border-bottom: 1px solid var(--line); align-self: auto; }
@@ -411,6 +413,8 @@ body.filedrag .dropveil.on { display: grid; }
 /* on phones and tablets every tool must be in view: the bars wrap instead of scrolling away under the button that finishes the job */
 @media (max-width: 1240px) { .ed-bar { padding: 8px 10px; } .ed-bar .ttl, .ed-bar .grow, .ed-bar .sep, .bar .sep { display: none; } .bar { padding: 8px 10px; gap: 6px; } .bar .zoom input { width: 70px; } .bar .zoom { margin-left: 0; padding-left: 4px; } #finishBtn { margin-left: auto; } }
 @media (max-width: 480px) { .top { min-height: 52px; gap: 4px; } .top .btn { padding: 0 9px; } .brand b { font-size: 23px; } .res .frow { flex-wrap: wrap; } .res .frow .nm { flex: 1 1 100%; } }
+@media (max-width: 480px) { :root:lang(fr) .top .long, #otherLang .long { display: none; } :root:lang(fr) .top .short, #otherLang .short { display: inline; } }
+@media (max-width: 380px) { .top .long { display: none; } .top .short { display: inline; } }
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; } .leaf canvas { animation: none !important; } .boot::before { animation-duration: 3s; } }
 @media (forced-colors: active) { .card.sel, .cat-pill.on, .btn.on { outline: 2px solid Highlight; } }
 </style>
@@ -421,8 +425,9 @@ body.filedrag .dropveil.on { display: grid; }
 <header class="top">
   <a class="brand" href="#home"><b>Screenside</b></a>
   <span class="tagline">Tools that run on your side of the screen</span>
-  <a class="btn" id="allTools" href="#home" hidden>All tools</a>
-  <button class="btn" id="clearSession" type="button" title="Forget every file, result, password and signature open in this page">Clear session</button>
+  <!--SWITCH-->
+  <a class="btn" id="allTools" href="#home" aria-label="All tools" hidden><span class="long">All tools</span><span class="short">Tools</span></a>
+  <button class="btn" id="clearSession" type="button" title="Forget every file, result, password and signature open in this page" aria-label="Clear session"><span class="long">Clear session</span><span class="short">Clear</span></button>
 </header>
 
 <main id="main" tabindex="-1">

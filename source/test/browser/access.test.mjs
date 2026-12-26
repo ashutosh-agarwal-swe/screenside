@@ -130,6 +130,12 @@ test("dialogs hold the focus, close with Escape and give the focus back", async 
   await page.keyboard.press("Escape");
   assert.equal(await page.locator("#reportVeil.open").count(), 0);
   assert.equal(await page.evaluate(() => document.activeElement.id), "openReport");
+  /* the Back button, or a link, must not leave a dialog lying over the next screen */
+  await page.keyboard.press("Enter");
+  await page.waitForSelector("#reportVeil.open");
+  await goTool(page, "json");
+  assert.equal(await page.locator(".veil.open").count(), 0);
+  assert.equal(await page.evaluate(() => document.activeElement.tagName), "H1");
   await page.context().close();
 });
 

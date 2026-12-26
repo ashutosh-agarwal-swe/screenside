@@ -98,6 +98,7 @@ h1 { font: 800 clamp(38px, 5vw, 76px)/.92 var(--font-display); letter-spacing: -
 .foot a { color: #ffd05a; font-weight: 600; }
 .foot :focus-visible { outline-color: #ffd05a; }
 @media (max-width: 1180px) { .top .tagline { display: none; } }
+.short { display: none; }
 @media (max-width: 900px) {
   main { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto 1fr; }
   .side { padding: 14px var(--edge) 26px; }
@@ -106,7 +107,7 @@ h1 { font: 800 clamp(38px, 5vw, 76px)/.92 var(--font-display); letter-spacing: -
   .desc, .lead, .note { max-width: 64ch; }
   .work { padding: 28px var(--edge) 52px; }
 }
-@media (max-width: 480px) { .top { min-height: 52px; gap: 4px; } .top .btn { padding: 0 9px; } .brand b { font-size: 23px; } }
+@media (max-width: 480px) { .top { min-height: 52px; gap: 4px; } .top .btn { padding: 0 9px; } .brand b { font-size: 23px; } .top .about, .top .long { display: none; } .top .short { display: inline; } }
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
 </style>
 </head>
@@ -116,8 +117,9 @@ h1 { font: 800 clamp(38px, 5vw, 76px)/.92 var(--font-display); letter-spacing: -
 <header class="top">
   <a class="brand" href="/"><b>Screenside</b></a>
   <span class="tagline">Tools that run on your side of the screen</span>
+  <a class="btn" href="/fr/" hreflang="fr-CA" lang="fr-CA" aria-label="Français"><span class="long">Français</span><span class="short">FR</span></a>
   <a class="btn" href="/">All tools</a>
-  <a class="btn" href="/about/">About</a>
+  <a class="btn about" href="/about/">About</a>
 </header>
 
 <main id="main">
@@ -125,6 +127,7 @@ h1 { font: 800 clamp(38px, 5vw, 76px)/.92 var(--font-display); letter-spacing: -
     <h1>This page does not exist</h1>
     <p class="desc">The address (error 404) may be mistyped, or the page may have moved. Your files are not affected: nothing here is ever uploaded.</p>
   <a class="btn primary big" href="/">See all 109 tools</a>
+  <p class="desc" lang="fr-CA">Cette page n’existe pas. <a href="/fr/">Voir les 109 outils en français</a></p>
   </div></div>
   <div class="work">
   <section>

@@ -30,7 +30,7 @@ const TYPES = {
   ".ico": "image/x-icon",
   ".woff2": "font/woff2",
 };
-let packed = null;
+const packed = {};
 /* answers like GitHub Pages: compressed, 404.html for what does not exist */
 export async function serve({ cutAt } = {}) {
   const server = http.createServer((q, r) => {
@@ -39,9 +39,9 @@ export async function serve({ cutAt } = {}) {
     const found = p.startsWith(root) && existsSync(p);
     if (!found) p = join(root, "404.html");
     let body = readFileSync(p);
-    if (p === join(root, "index.html")) {
+    if (/^(fr\/)?index\.html$/.test(p.slice(root.length))) {
       if (cutAt) body = zlib.gzipSync(body.subarray(0, cutAt), { level: 1 });
-      else body = packed ||= zlib.gzipSync(body, { level: 6 });
+      else body = packed[p] ||= zlib.gzipSync(body, { level: 6 });
       r.setHeader("content-encoding", "gzip");
     }
     r.writeHead(found ? 200 : 404, { "content-type": TYPES[extname(p)] || "application/octet-stream", "content-length": body.length });
@@ -54,12 +54,12 @@ export async function serve({ cutAt } = {}) {
   };
 }
 /* a page that is ready to use, with every fault it reports collected in page.faults */
-export async function open(browser, url, { hash = "", context = {} } = {}) {
+export async function open(browser, url, { hash = "", context = {}, at = "/" } = {}) {
   const ctx = await browser.newContext({ acceptDownloads: true, ...context });
   const page = await ctx.newPage();
   page.faults = [];
   page.on("pageerror", (e) => page.faults.push(e.message));
-  await page.goto(url + "/" + (hash && "#" + hash));
+  await page.goto(url + at + (hash && "#" + hash));
   await ready(page);
   return page;
 }
@@ -98,7 +98,7 @@ export async function addFiles(page, files) {
   });
   await page.setInputFiles("#toolFile", files.map(asUpload));
   await page.waitForFunction(
-    () => document.querySelector("#bench .frow") && !document.querySelector("#bench .status")?.textContent.includes("Reading"),
+    () => document.querySelector("#bench .frow") && !document.querySelector("#bench .status")?.textContent.match(/Reading|Lecture/),
   );
 }
 /* runs a tool and returns { note, err, files: [{ name, data }] } */

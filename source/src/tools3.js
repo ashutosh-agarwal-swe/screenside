@@ -333,7 +333,7 @@ tool({
       }
       return {
         files: [one(f, "-booklet", await out.save())],
-        note: `Booklet of ${order.length} sheets (print double-sided, flip on the short edge)`,
+        note: `Booklet of ${plural(order.length / 2, "sheet")} of paper (print double-sided, flip on the short edge)`,
       };
     }
     const cells =
@@ -782,7 +782,7 @@ tool({
     });
     const list =
       fixed.length <= 8
-        ? fixed.map(([p, d]) => `p${p} by ${Math.abs(d).toFixed(2)}°${d > 0 ? " right" : " left"}`).join(", ")
+        ? fixed.map(([p, d]) => `p${p} by ${dec(Math.abs(d), 2)}°${d > 0 ? " right" : " left"}`).join(", ")
         : `${fixed.length} pages`;
     return {
       files: [one(f, "-straightened", await out.save())],

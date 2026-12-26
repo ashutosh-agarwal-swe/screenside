@@ -1093,6 +1093,44 @@ function numberWords(s) {
   }
   return (m[1] ? "minus " : "") + parts.join(" ") + (m[3] ? " point " + [...m[3]].map((d) => ONES[d]).join(" ") : "");
 }
+/* French numbers in the traditional spelling. A comma is the decimal sign, spaces group the digits. */
+const ONES_FR =
+    "zéro un deux trois quatre cinq six sept huit neuf dix onze douze treize quatorze quinze seize dix-sept dix-huit dix-neuf".split(" "),
+  TENS_FR = "  vingt trente quarante cinquante soixante".split(" "),
+  SCALES_FR = ["", "mille", "million", "milliard", "billion", "billiard", "trillion", "trilliard", "quadrillion", "quadrilliard"];
+function numberWordsFr(s) {
+  let t = s.replace(/[\s_\u00a0\u202f]/g, "");
+  t = (t.match(/,/g) || []).length === 1 && !t.includes(".") ? t.replace(",", ".") : t.replace(/,/g, "");
+  const m = t.match(/^(-)?(\d+)(?:\.(\d+))?$/);
+  if (!m) throw new Error(`"${s}" is not a number.`);
+  const under100 = (n) => {
+    if (n < 20) return ONES_FR[n];
+    const base = n >= 80 ? 80 : n >= 60 ? 60 : Math.floor(n / 10) * 10,
+      rest = n - base,
+      word = base === 80 ? "quatre-vingt" : TENS_FR[base / 10];
+    if (!rest) return base === 80 ? "quatre-vingts" : word;
+    return word + (base !== 80 && (rest === 1 || rest === 11) ? " et " : "-") + ONES_FR[rest];
+  };
+  /* before "mille", cent and vingt take no s; before million and the rest, which are nouns, they do */
+  const under1000 = (n, beforeMille) => {
+    const hundreds = Math.floor(n / 100),
+      rest = n % 100,
+      words = [hundreds > 1 && ONES_FR[hundreds], hundreds && (hundreds > 1 && !rest ? "cents" : "cent"), rest && under100(rest)];
+    const text = words.filter(Boolean).join(" ");
+    return beforeMille ? text.replace(/(cent|vingt)s$/, "$1") : text;
+  };
+  let n = BigInt(m[2]);
+  const parts = [];
+  if (n === 0n) parts.push("zéro");
+  for (let i = 0; n > 0n; i++, n /= 1000n) {
+    if (i >= SCALES_FR.length) throw new Error("That number is too large to write out.");
+    const c = Number(n % 1000n);
+    if (!c) continue;
+    if (i === 1) parts.unshift(c === 1 ? "mille" : under1000(c, true) + " mille");
+    else parts.unshift(under1000(c) + (i ? ` ${SCALES_FR[i]}${c > 1 ? "s" : ""}` : ""));
+  }
+  return (m[1] ? "moins " : "") + parts.join(" ") + (m[3] ? " virgule " + [...m[3]].map((d) => ONES_FR[d]).join(" ") : "");
+}
 const ROMAN = [
   [1000, "M"],
   [900, "CM"],
@@ -1114,7 +1152,7 @@ textTool({
   cat: "text",
   icon: "hash",
   keys: "spell out cheque roman numerals",
-  desc: "Write numbers out in English words, as on a cheque, or convert to and from Roman numerals.",
+  desc: "Write numbers out in English or French words, as on a cheque, or convert to and from Roman numerals.",
   placeholder: "One number per line",
   options: [
     {
@@ -1124,6 +1162,7 @@ textTool({
       default: "words",
       choices: [
         ["words", "English words"],
+        ["mots", "French words"],
         ["roman", "Roman numerals"],
         ["arabic", "Roman numerals to numbers"],
       ],
@@ -1135,6 +1174,7 @@ textTool({
       .map((l) => {
         if (!l) return "";
         if (o.mode === "words") return numberWords(l);
+        if (o.mode === "mots") return numberWordsFr(l);
         if (o.mode === "roman") {
           let n = +l.replace(/[, ]/g, "");
           if (!Number.isInteger(n) || n < 1 || n > 3999) throw new Error(`"${l}": Roman numerals go from 1 to 3999.`);
@@ -1539,7 +1579,7 @@ textTool({
       const wide = body.find((r) => r.length > head.length);
       if (wide && o.extra !== "keep")
         throw new Error(
-          `The row on line ${wide.line} has ${wide.length} values but there are only ${head.length} headings. Fix the file, or choose to keep the extra values in added columns.`,
+          `The row on line ${wide.line} has ${wide.length} values but there ${head.length === 1 ? "is only 1 heading" : `are only ${head.length} headings`}. Fix the file, or choose to keep the extra values in added columns.`,
         );
       const cols = body.reduce((m, r) => Math.max(m, r.length), head.length),
         short = body.filter((r) => r.length < head.length).length;
@@ -2287,7 +2327,7 @@ textTool({
     const time =
       mi.set.size === 1 && hr.set.size === 1
         ? `at ${pad([...hr.set][0])}:${pad([...mi.set][0])}`
-        : `${mi.any ? "every minute" : /^\*\/\d+$/.test(mi.raw) && 60 % +mi.raw.slice(2) === 0 ? `every ${mi.raw.slice(2)} minutes` : `at minute ${list(mi)}`}${hr.any ? "" : `, during hour ${list(hr)}`}`;
+        : `${mi.any || mi.raw === "*/1" ? "every minute" : /^\*\/\d+$/.test(mi.raw) && 60 % +mi.raw.slice(2) === 0 ? `every ${mi.raw.slice(2)} minutes` : `at minute ${list(mi)}`}${hr.any ? "" : `, during hour ${list(hr)}`}`;
     const days = [
       !dom.any && `on day ${list(dom)} of the month`,
       !dow.any && `on ${list(dow, ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"])}`,
@@ -2557,7 +2597,7 @@ textTool({
         ],
       ];
     const rate = (x) =>
-      `${x.toFixed(2)} : 1 · ${x >= 7 ? "passes AAA" : x >= 4.5 ? "passes AA" : x >= 3 ? "passes AA for large text only" : "fails"}`;
+      `${dec(x, 2)} : 1 · ${x >= 7 ? "passes AAA" : x >= 4.5 ? "passes AA" : x >= 3 ? "passes AA for large text only" : "fails"}`;
     /* the colour is checked as text, blended over each background the way a screen shows it */
     const vs = (bk) => rate(contrast(over(c, bk), bk)),
       W = [255, 255, 255, 1],

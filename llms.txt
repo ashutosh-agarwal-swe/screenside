@@ -1,6 +1,6 @@
 # Screenside
 
-> 109 free PDF, image, text and developer tools that run entirely in the browser. Files are opened and changed on the visitor's own device and are never uploaded. No account, no cookies, no tracking. Open source under the AGPL-3.0. Works offline as a single HTML file.
+> 109 free PDF, image, text and developer tools that run entirely in the browser. Files are opened and changed on the visitor's own device and are never uploaded. No account, no cookies, no tracking. Open source under the AGPL-3.0. Works offline as a single HTML file. The whole site is also in French at https://screenside.ca/fr/, with the same page names.
 
 Screenside is made by Screenside Signals, an independent studio in New Brunswick, Canada.
 
@@ -111,7 +111,7 @@ Screenside is made by Screenside Signals, an independent studio in New Brunswick
 - [Text to Binary](https://screenside.ca/text-binary/): Turn text into binary, hex, octal or decimal byte codes, and back again.
 - [Caesar Cipher and ROT13](https://screenside.ca/cipher/): Shift letters with a Caesar cipher, ROT13, ROT47 or Atbash. For puzzles and games, not for secrets.
 - [Split and Join](https://screenside.ca/split-join/): Split a comma-separated list into lines, or join lines into one list with any separator.
-- [Numbers to Words](https://screenside.ca/number-words/): Write numbers out in English words, as on a cheque, or convert to and from Roman numerals.
+- [Numbers to Words](https://screenside.ca/number-words/): Write numbers out in English or French words, as on a cheque, or convert to and from Roman numerals.
 - [Extract from Text](https://screenside.ca/extract/): Pull every email address, web address, phone number, hashtag or number out of a block of text.
 
 ## Developer
