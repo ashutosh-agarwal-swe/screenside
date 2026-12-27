@@ -11,6 +11,8 @@ const readRoot = (...p) => readFileSync(join(root, ...p), "utf8");
 
 const sitemap = readRoot("sitemap.xml");
 const locs = [...sitemap.matchAll(/<loc>([^<]+)<\/loc>/g)].map((m) => m[1]);
+const locSet = new Set(locs);
+const hrefsOf = (html) => new Set([...html.matchAll(/href="([^"]+)"/g)].map((m) => m[1]));
 const toolSlugs = locs
   .filter((u) => !["", "about/", "privacy/", "terms/", "accessibility/"].includes(u.replace(/^https:\/\/screenside\.ca\/(fr\/)?/, "")))
   .map((u) => u.replace(/^https:\/\/screenside\.ca\/|\/$/g, ""));
@@ -32,10 +34,10 @@ test("robots.txt and sitemap.xml list home, the four information pages and every
   const robots = readRoot("robots.txt");
   assert.match(robots, /^User-agent: \*/m);
   assert.match(robots, /^Sitemap: https:\/\/screenside\.ca\/sitemap\.xml$/m);
-  assert.ok(locs.includes("https://screenside.ca/"));
-  assert.ok(locs.includes("https://screenside.ca/about/"));
-  assert.equal(new Set(locs).size, locs.length, "sitemap URLs must be unique");
-  for (const p of ["privacy", "terms", "accessibility"]) assert.ok(locs.includes(`https://screenside.ca/${p}/`), p);
+  assert.ok(locSet.has("https://screenside.ca/"));
+  assert.ok(locSet.has("https://screenside.ca/about/"));
+  assert.equal(locSet.size, locs.length, "sitemap URLs must be unique");
+  for (const p of ["privacy", "terms", "accessibility"]) assert.ok(locSet.has(`https://screenside.ca/${p}/`), p);
   const inFrench = toolSlugs.filter((x) => x.startsWith("fr/"));
   assert.ok(inFrench.length >= 110, "tools must not disappear");
   assert.equal(toolSlugs.length, inFrench.length * 2, "both languages list the same tools");
@@ -66,21 +68,22 @@ test("every tool has a small static landing page with unique title, description,
     assert.ok(html.includes(`href="/${fr ? "" : "fr/"}${id}/" hreflang="${fr ? "en" : "fr"}-CA"`), `missing language link on ${rel}`);
     assert.ok(html.includes("connect-src 'none'"), `missing connect-src 'none' on ${rel}`);
     assert.ok(html.includes("script-src 'none'"), `missing script-src 'none' on ${rel}`);
-    const hasStudent = html.includes("https://joinscreenside.com");
+    const hasStudent = hrefsOf(html).has("https://joinscreenside.com");
     assert.equal(hasStudent, STUDENT_EXPECTED.has(id), `For students link mismatch on ${rel}`);
   }
 });
 
 test("/about/ lists all three products with strict CSP", () => {
   const about = readRoot("about", "index.html");
+  const hrefs = hrefsOf(about);
   assert.match(about, /<title>About Screenside \| Screenside<\/title>/);
   assert.ok(about.includes('<link rel="canonical" href="https://screenside.ca/about/">'));
   assert.ok(about.includes("Screenside tools"));
   assert.ok(about.includes("Screenside Campus"));
-  assert.ok(about.includes("https://joinscreenside.com"));
+  assert.ok(hrefs.has("https://joinscreenside.com"));
   assert.ok(about.includes("Draftboard"));
-  assert.ok(about.includes("https://draftboard.screenside.ca"));
-  assert.ok(about.includes("https://github.com/ashutosh-agarwal-swe/draftboard"));
+  assert.ok(hrefs.has("https://draftboard.screenside.ca"));
+  assert.ok(hrefs.has("https://github.com/ashutosh-agarwal-swe/draftboard"));
   assert.ok(!about.includes("Launching at draftboard.screenside.ca"));
   assert.ok(about.includes("connect-src 'none'"));
   assert.ok(about.includes("script-src 'none'"));
