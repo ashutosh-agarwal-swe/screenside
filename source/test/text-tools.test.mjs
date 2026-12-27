@@ -146,8 +146,12 @@ test("CSV type guessing keeps numbers JSON cannot hold as text", () => {
   ]);
 });
 
-test("CSV to Markdown keeps a data row that starts with ---", () => {
+test("CSV to Markdown keeps a data row that starts with --- and escapes pipes and backslashes", () => {
   assert.equal(run("convert-data", "a,b\n---,keep", { mode: "c2m" }).text, "| a | b |\n| --- | --- |\n| --- | keep |");
+  assert.equal(
+    run("convert-data", "a,b\nx\\y,x|y\nx\\|y,z\\", { mode: "c2m" }).text,
+    "| a | b |\n| --- | --- |\n| x\\\\y | x\\|y |\n| x\\\\\\|y | z\\\\ |",
+  );
 });
 
 test("contrast blends a see-through colour over the background first", () => {

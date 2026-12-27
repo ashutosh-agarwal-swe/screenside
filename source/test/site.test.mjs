@@ -17,6 +17,19 @@ const both = [
   ["fr", french],
 ];
 const ldOf = (html) => [...html.matchAll(/<script type="application\/ld\+json">([\s\S]*?)<\/script>/g)].map((m) => JSON.parse(m[1]));
+const scriptsOf = (html) => {
+  const lower = html.toLowerCase(),
+    out = [];
+  for (let i = 0; (i = lower.indexOf("<script", i)) !== -1;) {
+    const gt = html.indexOf(">", i),
+      end = lower.indexOf("</script", gt + 1),
+      close = html.indexOf(">", end);
+    if (gt === -1 || end === -1 || close === -1) break;
+    out.push({ start: i, open: html.slice(i, gt + 1), body: html.slice(gt + 1, end), end: close + 1 });
+    i = close + 1;
+  }
+  return out;
+};
 
 test("the home page can be read, and its tools started, within the 2 MB search engines fetch", () => {
   const frenchEnd = Buffer.byteLength(french.slice(0, french.indexOf("</script>", french.indexOf('<script type="module" async>'))));
@@ -34,7 +47,13 @@ test("the home page can be read, and its tools started, within the 2 MB search e
 
 test("nothing on the home page is loaded from outside it", () => {
   for (const [, html] of both) {
-    const shell = html.replace(/<script[^>]*>[\s\S]*?<\/script>/g, (m) => m.slice(0, m.indexOf(">") + 1));
+    let shell = "",
+      pos = 0;
+    for (const s of scriptsOf(html)) {
+      shell += html.slice(pos, s.start) + s.open;
+      pos = s.end;
+    }
+    shell += html.slice(pos);
     assert.doesNotMatch(shell, /<(script|img|iframe|source|video|audio)[^>]*\ssrc=["'](?!data:|#)/);
     assert.doesNotMatch(shell, /<link(?![^>]*rel="(?:canonical|alternate)")[^>]*href="(?!data:)/);
   }
@@ -43,7 +62,9 @@ test("nothing on the home page is loaded from outside it", () => {
 test("the security policy names exactly the two inline scripts and allows no connection", () => {
   for (const [, html] of both) {
     const csp = html.match(/http-equiv="Content-Security-Policy" content="([^"]+)"/)[1];
-    const inline = [...html.matchAll(/<script(?: type="module" async)?>([\s\S]*?)<\/script>/g)].map((m) => m[1]);
+    const inline = scriptsOf(html)
+      .filter((s) => s.open === "<script>" || s.open === '<script type="module" async>')
+      .map((s) => s.body);
     assert.equal(inline.length, 2);
     for (const s of inline) assert.ok(csp.includes(`'sha256-${createHash("sha256").update(s).digest("base64")}'`));
     assert.equal(csp.match(/'sha256-/g).length, 2);

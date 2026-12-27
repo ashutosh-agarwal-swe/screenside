@@ -98,7 +98,9 @@ def security_txt():
 
 
 def certificate():
-    with socket.create_connection((HOST, 443), timeout=30) as raw, ssl.create_default_context().wrap_socket(raw, server_hostname=HOST) as s:
+    ctx = ssl.create_default_context()
+    ctx.minimum_version = ssl.TLSVersion.TLSv1_2
+    with socket.create_connection((HOST, 443), timeout=30) as raw, ctx.wrap_socket(raw, server_hostname=HOST) as s:
         until = ssl.cert_time_to_seconds(s.getpeercert()["notAfter"])
     left = int((until - time.time()) / 86400)
     need(left > 14, f"expires in {left} days and has not been renewed")

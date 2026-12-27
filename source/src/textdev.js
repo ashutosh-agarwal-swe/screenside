@@ -344,7 +344,11 @@ textTool({
     ["nonprint", "Remove invisible characters", true],
   ].map(([id, label, d]) => ({ id, label, type: "check", default: d, wide: true })),
   fn: ({ in: s }, o) => {
-    if (o.tags) s = s.replace(/<(script|style)[\s\S]*?<\/\1>/gi, "").replace(/<[^>]+>/g, "");
+    if (o.tags) {
+      const doc = new DOMParser().parseFromString(s, "text/html");
+      doc.querySelectorAll("script,style").forEach((el) => el.remove());
+      s = doc.body ? doc.body.textContent : "";
+    }
     if (o.nonprint) s = s.replace(/[\u200B-\u200D\u2060\uFEFF\u00AD]/g, "");
     if (o.quotes)
       s = s
@@ -1568,7 +1572,7 @@ textTool({
       const [head, ...body] = rows;
       if (o.mode === "c2m") {
         const w = rows.reduce((m, r) => Math.max(m, r.length), 0),
-          cell = (x) => (x ?? "").replace(/\|/g, "\\|").replace(/\n/g, " "),
+          cell = (x) => (x ?? "").replace(/[\\|]/g, "\\$&").replace(/\n/g, " "),
           md = (r) => "| " + Array.from({ length: w }, (_, i) => cell(r[i])).join(" | ") + " |";
         return [md(head), "| " + Array(w).fill("---").join(" | ") + " |", ...body.map(md)].join("\n");
       }
