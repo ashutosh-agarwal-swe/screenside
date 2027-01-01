@@ -2345,7 +2345,7 @@
       "jan feb mar apr may jun jul aug sep oct nov dec",
       "sun mon tue wed thu fri sat",
       "address article aside blockquote body dd details div dl dt fieldset figcaption figure footer form h1 h2 h3 h4 h5 h6 header hr li main nav ol option p pre section summary table tr ul",
-      "color(from ${v} srgb r g b / alpha)",
+      "color(from ${s} srgb r g b / alpha)",
       "control character"
     ],
     "images.js": [

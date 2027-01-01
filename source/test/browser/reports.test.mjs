@@ -227,6 +227,34 @@ test("5. newer ways to write a colour are converted", async () => {
   const wide = await type("color", "color(display-p3 0 1 0)");
   assert.match(wide.panel, /more vivid than sRGB/);
 });
+test("5. a colour past sRGB is reported in a browser whose canvas cuts it down, as Firefox's does", async () => {
+  const p = await open(b, s.url);
+  await p.evaluate(() => {
+    const proto = CanvasRenderingContext2D.prototype,
+      own = Object.getOwnPropertyDescriptor(proto, "fillStyle"),
+      paint = new OffscreenCanvas(1, 1).getContext("2d");
+    Object.defineProperty(proto, "fillStyle", {
+      ...own,
+      get() {
+        const v = own.get.call(this);
+        if (typeof v !== "string" || v.startsWith("#")) return v;
+        paint.fillStyle = v;
+        paint.fillRect(0, 0, 1, 1);
+        return "#" + [...paint.getImageData(0, 0, 1, 1).data.slice(0, 3)].map((x) => x.toString(16).padStart(2, "0")).join("");
+      },
+    });
+  });
+  await goTool(p, "color");
+  const read = async (c) => {
+    await p.fill("#u-in", c);
+    await p.waitForTimeout(450);
+    return await p.locator(".panel.res").innerText();
+  };
+  assert.match(await read("color(display-p3 0 1 0)"), /more vivid than sRGB[^]*#00f[ef]00/);
+  assert.match(await read("oklch(0.7 0.15 200)"), /more vivid than sRGB/);
+  assert.doesNotMatch(await read("oklch(0.5 0.05 200)"), /more vivid/);
+  await p.context().close();
+});
 test("7. a date without a time is midnight here, not in Greenwich", async () => {
   assert.match((await type("timestamp", "2026-12-06")).panel + (await type("timestamp", "2026-12-06")).text, /2026-12-06T04:00:00/);
 });

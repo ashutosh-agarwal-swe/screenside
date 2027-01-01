@@ -2715,33 +2715,39 @@ textTool({
 
 function parseColor(s) {
   const c = document.createElement("canvas").getContext("2d");
-  let v = null;
+  s = s.trim();
   /* an unreadable colour leaves each probe in place; a readable one replaces both with the same value, even when it equals one probe */
   const got = ["#000001", "#000002"].map((probe) => {
     c.fillStyle = probe;
-    c.fillStyle = s.trim();
+    c.fillStyle = s;
     return c.fillStyle;
   });
   if (got[0] !== got[1]) return null;
-  v = got[0];
-  if (v.startsWith("#")) return [1, 3, 5].map((i) => parseInt(v.slice(i, i + 2), 16)).concat(1);
   const nums = (t) =>
     t
       .replace(/^[^(]*\((?:\s*[a-z][\w-]*\s)?/, "")
       .match(/-?[\d.]+(?:e[-+]?\d+)?|none/gi)
       .map((x) => (x === "none" ? 0 : +x));
-  if (v.startsWith("rgb")) {
-    const m = nums(v);
-    return [m[0], m[1], m[2], m[3] ?? 1];
+  /* oklch(), lab(), color() and the like can be past what sRGB holds. Firefox's canvas cuts them down without a word, so the page's own
+     styles are asked for the same colour in sRGB, which they give uncut */
+  if (/^(?!rgb|hsl|hwb)[a-z-]+\(/i.test(s)) {
+    const e = document.createElement("i");
+    e.style.color = `color(from ${s} srgb r g b / alpha)`;
+    document.body.append(e);
+    const t = e.style.color && getComputedStyle(e).color;
+    e.remove();
+    if (t.startsWith("color(srgb ")) {
+      const m = nums(t),
+        out = m.slice(0, 3).map((x) => Math.round(Math.min(1, Math.max(0, x)) * 255));
+      /* the nearest sRGB can show */
+      return Object.assign([...out, m[3] ?? 1], { beyond: m.slice(0, 3).some((x) => x < -0.002 || x > 1.002) });
+    }
   }
-  /* oklch(), lab(), color() and the like keep their own numbers, so the browser is asked for the same colour in sRGB */
-  c.fillStyle = "#000001";
-  c.fillStyle = `color(from ${v} srgb r g b / alpha)`;
-  if (!c.fillStyle.startsWith("color(srgb")) return null;
-  const m = nums(c.fillStyle),
-    out = m.slice(0, 3).map((x) => Math.round(Math.min(1, Math.max(0, x)) * 255));
-  /* past what most screens show: the nearest they can */
-  return Object.assign([...out, m[3] ?? 1], { beyond: m.slice(0, 3).some((x) => x < -0.002 || x > 1.002) });
+  const v = got[0];
+  if (v.startsWith("#")) return [1, 3, 5].map((i) => parseInt(v.slice(i, i + 2), 16)).concat(1);
+  if (!v.startsWith("rgb")) return null;
+  const m = nums(v);
+  return [m[0], m[1], m[2], m[3] ?? 1];
 }
 const lum = ([r, g, b]) => {
   const f = (x) => ((x /= 255) <= 0.03928 ? x / 12.92 : ((x + 0.055) / 1.055) ** 2.4);
