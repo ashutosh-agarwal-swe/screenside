@@ -103,6 +103,17 @@ def literals(source):
             yield from _inside(source, start + 1, end - 1)
 
 
+def without_indents(source):
+    """The same code with the spaces in front of each line taken out, which a visitor would otherwise wait for. Lines stay lines, and text
+    inside a `template` keeps every space."""
+    out, at = [], 0
+    for start, end, kind in _tokens(source):
+        if kind == "template":
+            out += [re.sub(r"(?m)^ +", "", source[at:start]) if at == 0 else re.sub(r"\n +", "\n", source[at:start]), source[start:end]]
+            at = end
+    return "".join(out) + re.sub(r"\n +", "\n", source[at:])
+
+
 def _inside(s, i, end):
     while i < end:
         if s[i] == "\\":

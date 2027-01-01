@@ -540,7 +540,7 @@ tool({
   cat: "conv",
   icon: "file",
   desc: "Pull the text into an editable .docx file.",
-  note: "Carries text, paragraphs and heading sizes. Pictures, columns and exact layout are not rebuilt, and scanned pages have no text to pull.",
+  note: "Carries text, paragraphs and heading sizes. Columns are read one after the other. Pictures and exact layout are not rebuilt, and scanned pages have no text to pull.",
   accept: ["pdf"],
   verb: "Convert to Word",
   async run({ files: [f], progress }) {
@@ -548,7 +548,7 @@ tool({
       const out = [];
       for (let i = 1; i <= js.numPages; i++) {
         progress(`Reading page ${i} of ${js.numPages}…`);
-        paragraphs((await pageLines(js, i)).lines).forEach((p, k) =>
+        paragraphs((await pageLines(js, i, { columns: true })).lines).forEach((p, k) =>
           out.push({ text: p.text, size: Math.max(8, Math.min(28, Math.round(p.size))), bold: p.head, breakBefore: i > 1 && k === 0 }),
         );
       }
@@ -679,7 +679,12 @@ tool({
       const d = await PDFDocument.load(await imageToPdf(f.file, { page: o.page, margin: +o.margin }));
       for (const p of await out.copyPages(d, d.getPageIndices())) out.addPage(p);
     }
-    return [{ name: files.length === 1 ? baseName(files[0].name) + ".pdf" : "images.pdf", data: await out.save() }];
+    const still = await stillNote(files);
+    return {
+      files: [{ name: files.length === 1 ? baseName(files[0].name) + ".pdf" : "images.pdf", data: await out.save() }],
+      note: still || undefined,
+      warn: !!still || undefined,
+    };
   },
 });
 async function scanPage(bmp, look) {
@@ -941,7 +946,8 @@ alias("to-pdf", {
   desc: "Convert .xlsx, .ods or .csv sheets to PDF tables.",
   accept: ["xlsx", "ods", "csv"],
   note:
-    TOPDF_NOTE + " Dates stored as serial numbers show as numbers. Hidden rows, columns and sheets are left out unless you ask for them.",
+    TOPDF_NOTE +
+    " Dates, percentages, currencies and rounding are shown the way the workbook formats them. Hidden rows, columns and sheets are left out unless you ask for them.",
 });
 alias("to-pdf", {
   id: "ppt-to-pdf",
@@ -950,7 +956,7 @@ alias("to-pdf", {
   icon: "slides",
   desc: "Convert .pptx or .odp slides to a PDF of their text.",
   accept: ["pptx", "odp"],
-  note: "Carries each slide's title and text only, one slide per page, in the deck's order. Hidden slides are left out unless you ask for them. Pictures, shapes and design are not carried over.",
+  note: "Carries each slide's title, text and tables, one slide per page, in the deck's order. Hidden slides are left out unless you ask for them, and speaker notes always are. Pictures, shapes and design are not carried over.",
 });
 tool({
   id: "converter",
@@ -1376,10 +1382,11 @@ tool({
     return { files: [{ ...one(f, "-protected", await encryptPdf(plain, o.pw)), locked: true }], note: "Encrypted. Keep the password safe" };
   },
 });
-/* PDF permission bits (ISO 32000-1, table 22) that Restrict PDF can turn off */
+/* PDF permission bits (ISO 32000-1, table 22) that Restrict PDF can turn off. Bit 10 (512), reading the text to people who cannot see it,
+   is never turned off: it is not copying, and PDF 2.0 says it must always be allowed. */
 const PERMS = [
   ["print", "Printing", 4 | 2048],
-  ["copy", "Copying text and pictures", 16 | 512],
+  ["copy", "Copying text and pictures", 16],
   ["modify", "Changing pages and content", 8 | 1024],
   ["annotate", "Adding comments and filling forms", 32 | 256],
 ];
@@ -1465,7 +1472,7 @@ tool({
   cat: "sec",
   icon: "lock",
   desc: "Block printing, copying or editing, while the file still opens without a password.",
-  note: "The restrictions are encrypted into the file with AES-256 and an owner password. Readers that follow the PDF standard obey them, but they are a request, not a lock: some programs ignore them. To stop people opening the file, use Protect PDF.",
+  note: "The restrictions are encrypted into the file with AES-256 and an owner password. Readers that follow the PDF standard obey them, but they are a request, not a lock: some programs ignore them. To stop people opening the file, use Protect PDF. Screen readers can always read the text aloud, even when copying is blocked.",
   accept: ["pdf"],
   verb: "Restrict",
   options: [

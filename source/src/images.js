@@ -9,6 +9,36 @@ const asCanvas = (p) => {
   return cv;
 };
 const toCanvas = async (file) => asCanvas(await pictureOf(file));
+/* says so when a picture moves: a canvas holds only its first frame */
+async function stillNote(files) {
+  const moving = [];
+  for (const f of files) {
+    const ext = extOf(f.name);
+    if (!/^(gif|webp|png|apng)$/.test(ext)) continue;
+    const b = new Uint8Array(await f.file.arrayBuffer()),
+      tag = (i) => String.fromCharCode(...b.subarray(i, i + 4));
+    let frames = 0;
+    if (ext === "webp") frames = tag(12) === "VP8X" && b[20] & 2 ? 2 : 0;
+    else if (ext !== "gif") {
+      for (let i = 8; i + 8 < b.length && tag(i + 4) !== "IDAT"; i += 12 + new DataView(b.buffer).getUint32(i))
+        if (tag(i + 4) === "acTL") frames = 2;
+    } else {
+      const table = (v) => (v & 128 ? 3 << ((v & 7) + 1) : 0);
+      for (let i = 13 + table(b[10]); i < b.length && frames < 2 && b[i] !== 0x3b;) {
+        if (b[i] === 0x2c) {
+          frames++;
+          i += 11 + table(b[i + 9]);
+        } else if (b[i] === 0x21) i += 2;
+        else break;
+        while (b[i]) i += b[i] + 1;
+        i++;
+      }
+    }
+    if (frames > 1) moving.push(f.name);
+  }
+  if (!moving.length) return "";
+  return `${moving.length > 3 ? plural(moving.length, "picture") : moving.join(", ")} ${moving.length > 1 ? "are" : "is"} animated: only the first frame was kept`;
+}
 const newCanvas = (w, hh, fill) => {
   const cv = document.createElement("canvas");
   cv.width = Math.max(1, Math.round(w));
@@ -89,7 +119,12 @@ function imgTool(def) {
         }
         for (const x of out.slice(start)) x.name = x.name.replace(/\u0000(\d+)/, pi > 1 ? "-page$1" : "");
       }
-      return { files: out, el: preview(out), note: def.done ? def.done(out, files) : `${plural(out.length, "picture")} ready` };
+      const notes = [
+        def.done ? def.done(out, files, o) : `${plural(out.length, "picture")} ready`,
+        def.limit?.(o),
+        await stillNote(files),
+      ].filter(Boolean);
+      return { files: out, el: preview(out), note: notes.join(". "), warn: notes.length > 1 || undefined };
     },
   });
 }
@@ -456,6 +491,7 @@ tool({
   verb: "Remove details",
   async run({ files, progress }) {
     const out = [],
+      redrawn = [],
       rows = [];
     for (const f of files) {
       progress(`Reading ${f.name}${nth(files, f)}…`);
@@ -482,14 +518,17 @@ tool({
       let data = ex && (ex.Orientation ?? 1) === 1 ? stripJpeg(b) : /^png$/.test(ext) ? stripPng(b) : null;
       if (!data) {
         const cv = await toCanvas(f.file);
+        redrawn.push(f);
         data = await encodeCanvas(cv, ex ? "jpg" : keepFmt(f.name), 0.95);
       }
       out.push({ name: `${baseName(f.name)}-clean.${ex ? "jpg" : data[0] === 0x89 ? "png" : keepFmt(f.name)}`, data });
     }
+    const still = await stillNote(redrawn);
     return {
       files: out,
       el: rows.length ? h("div", {}, rows) : h("p", {}, "No camera details found to show. Copies are saved without any hidden details."),
-      note: `${plural(out.length, "clean copy")}`.replace("copys", "copies"),
+      note: `${plural(out.length, "clean copy")}`.replace("copys", "copies") + (still && ". " + still),
+      warn: !!still || undefined,
     };
   },
 });
@@ -757,6 +796,7 @@ tool({
       icoBytes.set(pngs[n], p);
       p += pngs[n].length;
     }
+    const still = await stillNote([f]);
     const files = [
       { name: "favicon.ico", data: icoBytes },
       { name: "favicon-32x32.png", data: pngs[32] },
@@ -767,7 +807,8 @@ tool({
     return {
       files,
       el: preview(files),
-      note: "Icons ready. Download all as one ZIP below",
+      note: "Icons ready. Download all as one ZIP below" + (still && ". " + still),
+      warn: !!still || undefined,
       text: '<link rel="icon" href="/favicon.ico" sizes="any">\n<link rel="icon" type="image/png" sizes="32x32" href="/favicon-32x32.png">\n<link rel="apple-touch-icon" href="/apple-touch-icon.png">',
     };
   },
@@ -811,9 +852,10 @@ imgTool({
     const col = parseColor(o.bc || "#fff") ? o.bc : "#ffffff",
       pad = Math.max(0, o.pad | 0),
       bw = Math.max(0, o.border | 0),
-      side = Math.max(cv.width, cv.height);
-    const iw = (o.sq ? side : cv.width) + 2 * pad,
-      ih = (o.sq ? side : cv.height) + 2 * pad,
+      /* a circle needs a square: the middle of the picture, or all of it when it is padded to a square */
+      side = o.sq ? Math.max(cv.width, cv.height) : o.shape === "circle" ? Math.min(cv.width, cv.height) : 0;
+    const iw = (side || cv.width) + 2 * pad,
+      ih = (side || cv.height) + 2 * pad,
       [out, c] = newCanvas(iw + 2 * bw, ih + 2 * bw);
     const shape = (x, y, w, hh, r) => {
       c.beginPath();
@@ -832,7 +874,7 @@ imgTool({
       c.fillStyle = col;
       c.fillRect(0, 0, out.width, out.height);
     }
-    c.drawImage(cv, bw + pad + ((o.sq ? side : cv.width) - cv.width) / 2, bw + pad + ((o.sq ? side : cv.height) - cv.height) / 2);
+    c.drawImage(cv, bw + (iw - cv.width) / 2, bw + (ih - cv.height) / 2);
     c.restore();
     return { cv: out };
   },
@@ -912,7 +954,13 @@ tool({
     c.imageSmoothingQuality = "high";
     for (const [cv, x, y, w, hh] of place) c.drawImage(cv, x * k, y * k, w * k, hh * k);
     const f = { name: `combined.${o.fmt}`, data: await encodeCanvas(out, o.fmt, o.q / 100) };
-    return { files: [f], el: preview([f]), note: `${cvs.length} pictures combined, ${out.width} × ${out.height} px` };
+    const still = await stillNote(files);
+    return {
+      files: [f],
+      el: preview([f]),
+      note: `${cvs.length} pictures combined, ${out.width} × ${out.height} px${still && ". " + still}`,
+      warn: !!still || undefined,
+    };
   },
 });
 imgTool({
@@ -923,8 +971,8 @@ imgTool({
   keys: "grid tiles slice instagram carousel pieces",
   desc: "Cut a picture into a grid of equal tiles, for example for an Instagram carousel or a 3 × 3 grid.",
   options: [
-    { id: "cols", label: "Columns", type: "number", default: 3 },
-    { id: "rows", label: "Rows", type: "number", default: 1 },
+    { id: "cols", label: "Columns", type: "number", default: 3, hint: "1 to 20" },
+    { id: "rows", label: "Rows", type: "number", default: 1, hint: "1 to 20" },
     optFmt(),
     optQ,
   ],
@@ -942,6 +990,8 @@ imgTool({
       }
     return out;
   },
+  limit: (o) =>
+    Math.max(o.cols, o.rows) > 20 ? "A picture is cut into 20 columns and 20 rows at most, so you got fewer than you asked for" : "",
   done: (out) => `${plural(out.length, "tile")} ready. Download all as one ZIP below`,
 });
 

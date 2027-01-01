@@ -416,6 +416,100 @@ async function textImage(doc, text, size, color = "#000000", st = {}, rtl = fals
   } else c.fillText(text, 0, size * k * 1.1);
   return { img: await doc.embedPng(await canvasBytes(cv)), w: cv.width / k, h: size * 1.5, base: size * 1.1 };
 }
+const RTL_ALL = new RegExp(RTL_RE.source, "g");
+/* Words in the order they stand on the line, as runs of one direction. base is true for a right-to-left paragraph; a word with no letters
+   or digits goes with the one before it. */
+function wordRuns(words, base, text = (w) => w) {
+  const runs = [];
+  for (const w of words) {
+    const last = runs[runs.length - 1],
+      t = text(w),
+      rtl = RTL_RE.test(t) || (!/[\p{L}\p{N}]/u.test(t) && (last ? last.rtl : !!base));
+    if (last?.rtl === rtl) last.words.push(w);
+    else runs.push({ rtl, words: [w] });
+  }
+  return base ? runs.reverse() : runs;
+}
+/* right-to-left letters from left to right, as they are seen; numbers among them already run that way, and in a left-to-right passage
+   so do the marks around them */
+const flipRtl = (t, base) => {
+  const [, before, body, after] = base ? [0, "", t, ""] : /^([^\p{L}\p{N}]*)([^]*?)([^\p{L}\p{N}\p{M}]*)$/u.exec(t);
+  return before + flipAll(body) + after;
+};
+const flipAll = (t) =>
+  [...t]
+    .reverse()
+    .join("")
+    .replace(/\p{Nd}+(?:[.,:/-]\p{Nd}+)*/gu, (d) => [...d].reverse().join(""));
+/* Text drawn as a picture can be neither searched nor copied, so the same words are laid under it in a font of empty shapes that only
+   says which characters they are. A PDF holds right-to-left text in the order it is seen. */
+const blankFonts = new WeakMap();
+function blankText(page, doc, text, { x, y, size, width, rtl }) {
+  const ctx = doc.context,
+    N = PDFName.of,
+    fonts = blankFonts.get(doc) || blankFonts.set(doc, { at: new Map(), list: [], on: new WeakMap() }).get(doc),
+    seen = wordRuns(text.split(" "), rtl)
+      .map((r) => (r.rtl ? flipRtl(r.words.join(" "), rtl) : r.words.join(" ")))
+      .join(" "),
+    hex = (n, len) => n.toString(16).padStart(len, "0");
+  let last = null;
+  const parts = [],
+    fresh = new Set();
+  for (const ch of seen) {
+    let to = fonts.at.get(ch);
+    if (!to) {
+      let f = fonts.list[fonts.list.length - 1];
+      if (!f || f.chars.length === 255) fonts.list.push((f = { ref: ctx.nextRef(), map: ctx.nextRef(), chars: [] }));
+      f.chars.push(ch);
+      fresh.add(f);
+      fonts.at.set(ch, (to = { f, code: f.chars.length }));
+    }
+    if (last?.f !== to.f) parts.push((last = { f: to.f, hex: "" }));
+    last.hex += hex(to.code, 2);
+  }
+  for (const f of fresh) {
+    const rows = f.chars.map((ch, i) => `<${hex(i + 1, 2)}> <${[...Array(ch.length)].map((_, k) => hex(ch.charCodeAt(k), 4)).join("")}>`);
+    let map = "";
+    for (let i = 0; i < rows.length; i += 100)
+      map += `${rows.slice(i, i + 100).length} beginbfchar\n${rows.slice(i, i + 100).join("\n")}\nendbfchar\n`;
+    ctx.assign(
+      f.map,
+      ctx.stream(
+        `/CIDInit /ProcSet findresource begin 12 dict begin begincmap /CMapName /Blank def /CMapType 2 def\n1 begincodespacerange <00> <FF> endcodespacerange\n${map}endcmap CMapName currentdict /CMap defineresource pop end end`,
+      ),
+    );
+    fonts.glyph ||= ctx.register(ctx.stream("500 0 d0"));
+    ctx.assign(
+      f.ref,
+      ctx.obj({
+        Type: "Font",
+        Subtype: "Type3",
+        FontBBox: [0, -250, 500, 850],
+        FontMatrix: [0.001, 0, 0, 0.001, 0, 0],
+        Resources: {},
+        CharProcs: { g: fonts.glyph },
+        Encoding: { Type: "Encoding", Differences: [1, ...f.chars.map(() => N("g"))] },
+        FirstChar: 1,
+        LastChar: f.chars.length,
+        Widths: f.chars.map(() => 500),
+        ToUnicode: f.map,
+      }),
+    );
+  }
+  const used = fonts.on.get(page) || fonts.on.set(page, new Map()).get(page);
+  page.pushOperators(
+    pushGraphicsState(),
+    PL.beginText(),
+    PL.setCharacterSqueeze((width / ([...seen].length * size * 0.5)) * 100),
+    PL.setTextMatrix(1, 0, 0, 1, x, y),
+    ...parts.flatMap((p) => {
+      if (!used.has(p.f)) used.set(p.f, page.node.newFontDictionary("Blank", p.f.ref));
+      return [PL.setFontAndSize(used.get(p.f), size), PL.showText(PDFHexString.of(p.hex))];
+    }),
+    PL.endText(),
+    popGraphicsState(),
+  );
+}
 /* draws one line with its baseline at (x, y) in the current space */
 async function drawTextSmart(page, doc, font, text, { x, y, size, color = "#000000", opacity = 1, st }) {
   text = cleanText(text);
@@ -423,6 +517,7 @@ async function drawTextSmart(page, doc, font, text, { x, y, size, color = "#0000
   if (canEncode(font, text)) return page.drawText(text, { x, y, size, font, color: hexRgb(color), opacity });
   const im = await textImage(doc, text, size, color, st);
   page.drawImage(im.img, { x, y: y - (im.h - im.base), width: im.w, height: im.h, opacity });
+  blankText(page, doc, text.trim(), { x, y, size, width: im.w });
 }
 
 /* ---------- shared PDF builders ---------- */

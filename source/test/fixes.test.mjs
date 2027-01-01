@@ -93,7 +93,7 @@ test("21 XML: key names are encoded reversibly, empty lists are kept", () => {
 });
 
 test("22 timestamps: impossible dates are refused and the unit read is shown", () => {
-  const t = (s, unit) => run("timestamp", s, { unit }).text;
+  const t = (s, unit = "auto") => run("timestamp", s, { unit }).text;
   assert.match(t("2025-02-30"), /Not a real date/);
   assert.match(t("2024-02-29 25:00"), /Not a real date/);
   assert.match(t("2024-02-29"), /^2024-02-29: 2024-02-2/);

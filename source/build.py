@@ -225,6 +225,7 @@ def sha256_src(text):
 def build(name, with_ocr):
     prologue, early = (PROLOGUE, read_source("early.js")) if LANG == "en" else (FRENCH.javascript(PROLOGUE, "build.py"), read_source("early.js"))
     js = re.sub(r"/\*PROLOGUE\*/.*?/\*END\*/", lambda m: prologue % ("true" if with_ocr else "false"), app_source(), flags=re.S)
+    js = i18n.without_indents(js)
     html = home_page(head_source())
     libs = dict(LIBS, **OCR_LIBS) if with_ocr else LIBS
     core = {f: libs[f] for f in CORE_LIBS}
