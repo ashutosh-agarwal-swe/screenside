@@ -60,6 +60,39 @@ async function ghostscript(args, files, onPage, { signal = TV.job?.signal, ms = 
 }
 /* what Ghostscript leaves non-conforming or drops: annotations not marked for printing (it removes them, links included),
    attachments in PDF/A-1 and -2 (forbidden there) and attachments in PDF/A-3 without the date and relationship it requires */
+/* takes out every script: in the document, its pages, fields, links and bookmarks, and in what each of those runs next */
+function dropScripts(doc) {
+  const ctx = doc.context,
+    N = PDFName.of,
+    script = (v) => {
+      const a = ctx.lookup(v);
+      return a instanceof PDFDict && (a.lookup(N("S")) === N("JavaScript") || a.has(N("JS")));
+    };
+  let n = 0;
+  const visit = (o) => {
+    if (o instanceof PL.PDFStream) o = o.dict;
+    if (o instanceof PDFArray) {
+      for (let i = o.size() - 1; i >= 0; i--)
+        if (script(o.get(i))) {
+          o.remove(i);
+          n++;
+        } else visit(o.get(i));
+    } else if (o instanceof PDFDict)
+      for (const [k, v] of o.entries()) {
+        if (k === N("AA") || script(v)) {
+          o.delete(k);
+          n++;
+        } else visit(v);
+      }
+  };
+  const names = doc.catalog.lookup(N("Names"));
+  if (names instanceof PDFDict && names.has(N("JavaScript"))) {
+    names.delete(N("JavaScript"));
+    n++;
+  }
+  for (const [, o] of ctx.enumerateIndirectObjects()) visit(o);
+  return n;
+}
 async function pdfaPrep(bytes, level) {
   let doc;
   try {
@@ -70,7 +103,7 @@ async function pdfaPrep(bytes, level) {
   const N = PDFName.of,
     ctx = doc.context,
     specs = [];
-  let changed = false;
+  let changed = dropScripts(doc) > 0;
   const names = doc.catalog.lookup(N("Names"));
   const tree = names instanceof PDFDict ? names.lookup(N("EmbeddedFiles")) : null;
   if (tree instanceof PDFDict) {
@@ -137,6 +170,7 @@ async function pdfaPrep(bytes, level) {
     changed = true;
   }
   if (af.length && !doc.catalog.has(N("AF"))) doc.catalog.set(N("AF"), ctx.obj(af));
+  if (changed) dropUnreachable(doc);
   return changed ? await doc.save({ useObjectStreams: false, updateFieldAppearances: false }) : bytes;
 }
 tool({

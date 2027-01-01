@@ -53,12 +53,14 @@ test("toYaml and toXml stop on deeply nested objects instead of overflowing the 
     const yamlStr = s => JSON.stringify(s);
     const xmlEsc = s => String(s);
     const xmlName = k => String(k);
+    const size = (v) => (Array.isArray(v) ? v.length : v instanceof Map ? v.size : 0);
     ${fnSrc(tdSrc, "toYaml")}
     ${fnSrc(tdSrc, "toXml")}
     return { toYaml, toXml };
   `)();
-  let deep = { v: 1 };
-  for (let i = 0; i < 140; i++) deep = { a: deep };
+  /* objects are read as Maps, which keep the order of keys such as "10" */
+  let deep = new Map([["v", 1]]);
+  for (let i = 0; i < 140; i++) deep = new Map([["a", deep]]);
   assert.throws(() => toYaml(deep), /nested too deeply/);
   assert.throws(() => toXml(deep, "root"), /nested too deeply/);
 });

@@ -28,7 +28,7 @@ const scope = new Proxy(
 );
 const td = new Function(
   "scope",
-  `with (scope) { ${read("textdev.js")}\n return { regexTask, pwSpaceBits, decKey, lossyNum, parseDelimited, guessVal, over, contrast }; }`,
+  `with (scope) { ${read("textdev.js")}\n return { regexTask, pwSpaceBits, decKey, lossyNum, parseDelimited, guessVal, over, contrast, findPhones, firstNumber, WORDS, doctypeOf }; }`,
 )(scope);
 const run = (id, input, opts = {}) => {
   const d = tools[id],
@@ -224,4 +224,189 @@ test("unlocking still unpacks encrypted object streams", async () => {
   const d = await lib.PDFDocument.load(await env.decryptStd(readFileSync(new URL("fixtures/aes256-objstm.pdf", import.meta.url)), "pw"));
   assert.equal(d.getPageCount(), 40);
   assert.equal(d.getTitle(), "secret title");
+});
+
+/* ---- reports of January 2027 ---- */
+test("JWT: a number too long for JavaScript keeps every digit", () => {
+  const part = (o) => Buffer.from(o).toString("base64url");
+  const text = run("jwt", `${part('{"alg":"HS256"}')}.${part('{"id":12345678901234567890,"10":1,"2":2}')}.x`).text;
+  assert.match(text, /"id": 12345678901234567890,\n {4}"10": 1,\n {4}"2": 2\n/);
+  assert.throws(() => run("jwt", `${part('"x"')}.${part("{}")}.x`), /not valid Base64 JSON/);
+});
+
+test("JSON: keys that look like numbers stay where they are, in the formatter and in conversions", () => {
+  const src = '{"b":1,"10":[],"2":{"z":{},"1":"\\u0041"}}';
+  assert.equal(run("json", src, { mode: "min" }).text, '{"b":1,"10":[],"2":{"z":{},"1":"A"}}');
+  assert.equal(run("json", '{"b":1,"10":{"a":[1,2]}}').text, '{\n  "b": 1,\n  "10": {\n    "a": [\n      1,\n      2\n    ]\n  }\n}');
+  assert.equal(run("json", '{"b":1,"10":2,"2":3}', { mode: "min", sort: true }).text, '{"10":2,"2":3,"b":1}');
+  assert.equal(run("json", '{"a":1,"b":2,"a":3}', { mode: "min", dups: "last" }).text, '{"a":3,"b":2}');
+  assert.equal(run("json", "[9007199254740993,1e400,-0,1.50]", { mode: "min" }).text, "[9007199254740993,1e400,-0,1.5]");
+  assert.equal(run("convert-data", '{"b":1,"10":2}', { mode: "j2y" }).text, 'b: 1\n"10": 2');
+  assert.equal(run("convert-data", '[{"b":1,"10":2}]', { mode: "j2c" }).text, "b,10\n1,2");
+  assert.match(run("convert-data", "name,2026,2025\nx,1,2", { mode: "c2j" }).text, /"name": "x",\n {4}"2026": 1,\n {4}"2025": 2/);
+  /* long texts and deep nesting */
+  const long = JSON.stringify({ a: 'x\\"'.repeat(3e5) });
+  assert.equal(run("json", long, { mode: "min" }).text, long);
+  assert.equal(run("json", "[".repeat(800) + "]".repeat(800), { mode: "min" }).text.length, 1600);
+});
+
+test("JSON to XML: characters XML cannot hold are replaced and counted", () => {
+  const r = run("convert-data", '{"a":"x\\u0001y\\u0000\\ud800","b":"tab\\tok 😀"}', { mode: "j2x" });
+  assert.ok(r.text.includes("<a>x\ufffdy\ufffd\ufffd</a>") && r.text.includes("<b>tab\tok 😀</b>"), r.text);
+  assert.match(r.note, /^3 control character/);
+});
+
+test("URL: + is a space only when asked, and codes already there are not encoded twice", () => {
+  assert.equal(run("url", "C%2B%2B+C++", { mode: "dec" }).text, "C++ C  ");
+  assert.equal(run("url", "C++%20x", { mode: "dec", plus: false }).text, "C++ x");
+  assert.equal(run("url", "https://x.ca/a%20b c?q=100%", { mode: "encu" }).text, "https://x.ca/a%20b%20c?q=100%25");
+  assert.equal(run("url", "a%20b", { mode: "enc" }).text, "a%2520b", "a part is encoded as it stands");
+});
+
+test("URL parser: a repeated parameter keeps all its values, in order", () => {
+  assert.equal(
+    run("url", "https://x.ca/?tag=a&2=x&tag=b&1=y&tag=c", { mode: "parse" }).text,
+    '{\n  "tag": [\n    "a",\n    "b",\n    "c"\n  ],\n  "2": "x",\n  "1": "y"\n}',
+  );
+});
+
+test("Sort Lines: item-10 is 10, 1,000 is a thousand, and French groups with spaces", () => {
+  assert.equal(run("sort-lines", "1,000\nitem-10\n-5\nitem-9\n20.5", { order: "num" }).text, "-5\nitem-9\nitem-10\n20.5\n1,000");
+  for (const [l, n] of [
+    ["1,234,567.89", 1234567.89],
+    ["-3", -3],
+    ["a−4", 4],
+    ["−4", -4],
+    ["5-10", 5],
+    ["none", null],
+    ["12,34", 12],
+  ])
+    assert.equal(td.firstNumber(l, false), n, l);
+  for (const [l, n] of [
+    ["1 000", 1000],
+    ["12\u00a0345,67 $", 12345.67],
+    ["3,5", 3.5],
+    ["lot-10", 10],
+    ["-2,5", -2.5],
+  ])
+    assert.equal(td.firstNumber(l, true), n, l);
+});
+
+test("Extract: addresses keep brackets that come in pairs", () => {
+  const urls = (s) => run("extract", s, { what: "url" }).text.split("\n");
+  assert.deepEqual(urls("see https://en.wikipedia.org/wiki/Foo_(bar), and (https://x.ca/a) or [t](https://x.ca/B_(c)d)."), [
+    "https://en.wikipedia.org/wiki/Foo_(bar)",
+    "https://x.ca/a",
+    "https://x.ca/B_(c)d",
+  ]);
+  assert.deepEqual(urls("www.a.ca/x! http://b.ca/?q=1&r=2;"), ["www.a.ca/x", "http://b.ca/?q=1&r=2"]);
+});
+
+test("Extract: telephone numbers side by side are separate, and dates, cards and addresses are not numbers to call", () => {
+  for (const [s, ...want] of [
+    ["555-123-4567 555-987-6543", "555-123-4567", "555-987-6543"],
+    ["(506) 555-0123 (506) 555-0199", "(506) 555-0123", "(506) 555-0199"],
+    ["+1 506 555 0123 +1 506 555 0199", "+1 506 555 0123", "+1 506 555 0199"],
+    ["+44 20 7946 0958 020 7946 0999", "+44 20 7946 0958", "020 7946 0999"],
+    ["01 23 45 67 89 01 98 76 54 32", "01 23 45 67 89", "01 98 76 54 32"],
+    ["+33 1 23 45 67 89, +4915112345678", "+33 1 23 45 67 89", "+4915112345678"],
+    ["call 555-1234 or 5065550123.", "555-1234", "5065550123"],
+    ["2026-12-06 06-12-2026 06.12.2026 20261206"],
+    ["4111 1111 1111 1111 and 4111111111111111 and 3782 822463 10005 and 4111-1111-1111-1111"],
+    ["192.168.100.200 version 3.1415926535 id-12"],
+    ["on 2026-12-06 call 506.555.0123", "506.555.0123"],
+  ])
+    assert.deepEqual(td.findPhones(s), want, s);
+});
+
+test("Clean Up Text: family emoji and joined scripts survive, stray invisible characters do not", () => {
+  const clean = (s) => run("clean-text", s).text;
+  for (const s of ["👨‍👩‍👧", "👩🏽‍💻", "🏳️‍🌈", "می‌خواهم", "क्‍ष"]) assert.equal(clean(s), s);
+  assert.equal(clean("a\u200db\u200cc\u200b\ufeff"), "abc");
+  assert.equal(clean("👨\u200d x"), "👨 x");
+});
+
+test("Split and Join: a quote inside a quoted item is doubled", () => {
+  assert.equal(run("split-join", 'say "hi", b', { quote: '"' }).text, '"say ""hi"""\n"b"');
+  assert.equal(run("split-join", "O'Brien\nx", { mode: "join", quote: "'" }).text, "'O''Brien', 'x'");
+  assert.equal(run("split-join", 'a "b", c').text, 'a "b"\nc');
+});
+
+test("Unescape a JSON string: only quotes around the whole of it come off", () => {
+  const un = (s) => run("escape", s, { mode: "unjson" }).text;
+  for (const [s, want] of [
+    ['He said "hi"', 'He said "hi"'],
+    ['say \\"hi\\"', 'say "hi"'],
+    ['"say \\"hi\\""', 'say "hi"'],
+    ['"a" and "b"', '"a" and "b"'],
+    ['""', ""],
+    ["a\nb\\tc", "a\nb\tc"],
+    ["end\\\\", "end\\"],
+  ])
+    assert.equal(un(s), want, s);
+  assert.throws(() => un("\\q"), /not valid in JSON/);
+});
+
+test("Word Counter: numbers are one word, Chinese and Japanese count by character, Hindi is not cut up", () => {
+  const n = (s) => (s.match(td.WORDS) || []).length;
+  for (const [s, want] of [
+    ["1,000 and 3.14", 3],
+    ["at 10:30, 5km", 3],
+    ["我喜欢学习中文。", 7],
+    ["私はコーヒーが好き", 9],
+    ["Hello 世界", 3],
+    ["हिन्दी भाषा", 2],
+    ["don't re-do it", 3],
+    ["1, 2, 3", 3],
+  ])
+    assert.equal(n(s), want, s);
+});
+
+test("Morse: characters without a sign are named", () => {
+  const r = run("morse", "a#b 你 œ");
+  assert.equal(r.text, ".- -... / --- .");
+  assert.match(r.note, /# 你$/);
+  assert.equal(run("morse", "sos").note, "");
+});
+
+test("slugs spell out œ, æ, ß and ł", () => {
+  assert.equal(run("case", "Œuvre Æther Straße Łódź Ørsted", { mode: "slug" }).text, "oeuvre-aether-strasse-lodz-orsted");
+});
+
+test("find and replace: \\n and \\t in the replacement, and ^ on every line", () => {
+  const rep = (s, src, rep, flags = "gum") => td.regexTask({ kind: "replace", src, flags, s, rep, literal: false }).text;
+  assert.equal(rep("a,b", ",", "\\n"), "a\nb");
+  assert.equal(rep("a,b", ",", "\\t\\\\n$&"), "a\t\\n,b");
+  assert.equal(rep("a\nb", "^", "> "), "> a\n> b");
+  assert.equal(td.regexTask({ kind: "replace", src: ",", flags: "gu", s: "a,b", rep: "\\n", literal: true }).text, "a\\nb");
+});
+
+test("timestamps: a bare date is the local day, zones are read, and microseconds are recognised", () => {
+  const at = (s, o) => run("timestamp", s, o).text;
+  assert.ok(at("2026-12-06").includes(new Date(2026, 11, 6).toISOString()));
+  assert.ok(at("2026-12-06 09:00").includes(new Date(2026, 11, 6, 9).toISOString()));
+  for (const s of [
+    "2026-12-06 09:00:00 UTC",
+    "2026-12-06T09:00:00Z",
+    "2026-12-06 05:00 -0400",
+    "2026-12-06T14:30:00+05:30",
+    "2026-12-06 11:00 +02",
+  ])
+    assert.ok(at(s).includes("2026-12-06T09:00:00.000Z"), s);
+  assert.ok(at("2026-12-06 09:00:00.25 UTC").includes("09:00:00.250Z"));
+  for (const [s, unit] of [
+    ["1700000000", "seconds"],
+    ["1700000000000", "milliseconds"],
+    ["1700000000000000", "microseconds"],
+    ["1700000000000000000", "nanoseconds"],
+  ])
+    assert.match(at(s), new RegExp(`read as ${unit}\\): 2023-11-14T22:13:20`), s);
+  assert.match(at("1700000000000000", { unit: "us" }), /2023-11-14T22:13:20/);
+  assert.match(at("2026-02-30"), /Not a real date/);
+});
+
+test("XML: the DOCTYPE is found whole, declarations and all", () => {
+  const d = '<!DOCTYPE n SYSTEM "a>b.dtd" [\n<!ENTITY x "]>">\n<!-- ]> -->\n]>';
+  assert.equal(td.doctypeOf(`<?xml version="1.0"?>\n<!-- <!DOCTYPE no> -->\n${d}\n<n/>`), d);
+  assert.equal(td.doctypeOf("<n/>"), "");
 });

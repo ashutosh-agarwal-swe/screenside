@@ -154,6 +154,14 @@ const wordsOf = (s) =>
     .split(/[^\p{L}\p{N}]+/u)
     .filter(Boolean);
 const noAccents = (s) => s.normalize("NFKD").replace(/\p{M}/gu, "");
+/* letters that are not a plain letter plus an accent, as they are usually written in A to Z */
+const AZ = { œ: "oe", æ: "ae", ß: "ss", ł: "l", ø: "o", đ: "d", ð: "d", þ: "th", ħ: "h", ı: "i", ŋ: "ng" };
+const toAz = (s) =>
+  noAccents(s).replace(/[œæßłøđðþħıŋ]/giu, (c) => {
+    const low = c.toLowerCase(),
+      az = AZ[low];
+    return az === undefined ? c : c === low ? az : az[0].toUpperCase() + az.slice(1);
+  });
 const cap = (w) => w.charAt(0).toLocaleUpperCase() + w.slice(1).toLocaleLowerCase();
 const CASES = {
   upper: ["UPPER CASE", (s) => s.toLocaleUpperCase()],
@@ -172,7 +180,7 @@ const CASES = {
   constant: ["CONSTANT_CASE", (s) => wordsOf(s).join("_").toLocaleUpperCase()],
   kebab: ["kebab-case", (s) => wordsOf(s).join("-").toLocaleLowerCase()],
   dot: ["dot.case", (s) => wordsOf(s).join(".").toLocaleLowerCase()],
-  slug: ["url-slug", (s) => wordsOf(noAccents(s)).join("-").toLowerCase()],
+  slug: ["url-slug", (s) => wordsOf(toAz(s)).join("-").toLowerCase()],
   alt: [
     "aLtErNaTiNg",
     (s) => {
@@ -196,6 +204,12 @@ textTool({
   },
 });
 
+const HAN = /[\p{sc=Han}\p{sc=Hiragana}\p{sc=Katakana}ー]/u,
+  WORDS = (() => {
+    const east = HAN.source,
+      rest = `(?:(?!${east})[\\p{L}\\p{M}\\p{N}'’-])*`;
+    return new RegExp(`\\p{N}+(?:[.,:'\u00a0\u202f]\\p{N}+)+${rest}|${east}\\p{M}*|(?!${east})[\\p{L}\\p{N}]${rest}`, "gu");
+  })();
 const syllables = (w) => {
   w = w.toLowerCase().replace(/[^a-z]/g, "");
   if (w.length <= 3) return 1;
@@ -210,8 +224,10 @@ textTool({
   keys: "characters letters sentences reading time readability frequency",
   desc: "Count words, characters, sentences and paragraphs, with reading time, readability and the most used words.",
   fn: ({ in: s }) => {
-    const words = s.match(/[\p{L}\p{N}][\p{L}\p{N}'’-]*/gu) || [],
-      sentences = s.split(/[.!?…]+(?:\s|$)/u).filter((x) => /[\p{L}\p{N}]/u.test(x)).length;
+    /* a number with its separators is one word. Chinese and Japanese are written without spaces, and as in word processors each character counts. */
+    const words = s.match(WORDS) || [],
+      cjk = HAN.test(s),
+      sentences = s.split(/[.!?…]+(?:\s|$)|[。！？｡]+/u).filter((x) => /[\p{L}\p{N}]/u.test(x)).length;
     const freq = new Map();
     for (const w of words)
       if (w.length > 2) {
@@ -219,7 +235,7 @@ textTool({
         freq.set(k, (freq.get(k) || 0) + 1);
       }
     const syl = words.reduce((n, w) => n + syllables(w), 0),
-      fre = words.length && sentences ? 206.835 - 1.015 * (words.length / sentences) - 84.6 * (syl / words.length) : null;
+      fre = !cjk && words.length && sentences ? 206.835 - 1.015 * (words.length / sentences) - 84.6 * (syl / words.length) : null;
     const mins = (n) => (n < 1 ? "under a minute" : `${Math.round(n)} min`);
     return {
       el: [
@@ -263,6 +279,17 @@ textTool({
   },
 });
 
+/* the first number in a line. A - after a letter or digit joins words (item-10), and thousands may be grouped: 1,000 in English, 1 000 and 3,5 in French */
+function firstNumber(l, french = document.documentElement.lang === "fr-CA") {
+  const m = l.match(
+    french
+      ? /(?<![\p{L}\p{N}])[-−]?(?:\d{1,3}(?:[ \u00a0\u202f]\d{3})+(?!\d)|\d+)(?:[.,]\d+)?|\d+(?:[.,]\d+)?/u
+      : /(?<![\p{L}\p{N}])[-−]?(?:\d{1,3}(?:,\d{3})+(?!\d)|\d+)(?:\.\d+)?|(?:\d{1,3}(?:,\d{3})+(?!\d)|\d+)(?:\.\d+)?/u,
+  );
+  if (!m) return null;
+  const t = m[0].replace("−", "-").replace(/[\s\u00a0\u202f]/g, "");
+  return +(french ? t.replace(",", ".") : t.replaceAll(",", ""));
+}
 textTool({
   id: "sort-lines",
   name: "Sort Lines",
@@ -302,10 +329,7 @@ textTool({
       });
     }
     const col = new Intl.Collator(undefined, { numeric: true, sensitivity: o.icase ? "base" : "variant" }),
-      num = (l) => {
-        const m = l.match(/-?\d+(?:\.\d+)?/);
-        return m ? +m[0] : Infinity;
-      };
+      num = (l) => firstNumber(l) ?? Infinity;
     const sorters = {
       az: (a, b) => col.compare(a, b),
       za: (a, b) => col.compare(b, a),
@@ -325,6 +349,51 @@ textTool({
   },
 });
 
+/* Two invisible characters do a job: U+200D holds family and job emoji together, and both it and U+200C shape words in Persian, Hindi and others */
+const joins = (c, s, at) => {
+  if (c !== "\u200C" && c !== "\u200D") return false;
+  const a = s.slice(Math.max(0, at - 2), at),
+    b = String.fromCodePoint(s.codePointAt(at + 1) || 0),
+    letter = /^[\p{L}\p{M}]$/u,
+    west = /[\p{sc=Latin}\p{sc=Greek}\p{sc=Cyrillic}]/u;
+  if (c === "\u200D" && /[\p{Extended_Pictographic}\p{Emoji_Modifier}\uFE0F]$/u.test(a) && /\p{Extended_Pictographic}/u.test(b))
+    return true;
+  return letter.test(a.slice(-1)) && !west.test(a.slice(-1)) && letter.test(b) && !west.test(b);
+};
+/* The text of some HTML as a page would show it: blocks and <br> start a new line, cells are kept apart, and <b> or <span> inside a word adds nothing */
+const BLOCK_TAGS = new Set(
+  "address article aside blockquote body dd details div dl dt fieldset figcaption figure footer form h1 h2 h3 h4 h5 h6 header hr li main nav ol option p pre section summary table tr ul".split(
+    " ",
+  ),
+);
+function withoutTags(html) {
+  let out = "";
+  const newLine = () => {
+    if (out && !/\n[ \t]*$/.test(out)) out += "\n";
+  };
+  const walk = (n) => {
+    for (const k of n.childNodes) {
+      if (k.nodeType === 3) {
+        /* the line breaks between two blocks are only how the code is laid out */
+        if (/\S/.test(k.nodeValue) || !(k.nodeValue.includes("\n") && (!out || /\n[ \t]*$/.test(out)))) out += k.nodeValue;
+        continue;
+      }
+      const tag = k.nodeType === 1 ? k.localName : "";
+      if (!tag || tag === "script" || tag === "style") continue;
+      if (tag === "br") {
+        out += "\n";
+        continue;
+      }
+      const block = BLOCK_TAGS.has(tag);
+      if (block) newLine();
+      if ((tag === "td" || tag === "th") && k.previousElementSibling) out += " ";
+      walk(k);
+      if (block) newLine();
+    }
+  };
+  walk(new DOMParser().parseFromString(html, "text/html").body);
+  return out.replace(/\n$/, "");
+}
 textTool({
   id: "clean-text",
   name: "Clean Up Text",
@@ -344,12 +413,8 @@ textTool({
     ["nonprint", "Remove invisible characters", true],
   ].map(([id, label, d]) => ({ id, label, type: "check", default: d, wide: true })),
   fn: ({ in: s }, o) => {
-    if (o.tags) {
-      const doc = new DOMParser().parseFromString(s, "text/html");
-      doc.querySelectorAll("script,style").forEach((el) => el.remove());
-      s = doc.body ? doc.body.textContent : "";
-    }
-    if (o.nonprint) s = s.replace(/[\u200B-\u200D\u2060\uFEFF\u00AD]/g, "");
+    if (o.tags) s = withoutTags(s);
+    if (o.nonprint) s = s.replace(/[\u200B-\u200D\u2060\uFEFF\u00AD]/g, (c, at) => (joins(c, s, at) ? c : ""));
     if (o.quotes)
       s = s
         .replace(/[‘’‚‛]/g, "'")
@@ -391,8 +456,9 @@ function regexTask({ kind, src, flags, s, rep, literal, max }) {
         caps = a.slice(1, 1 + ncap),
         at = a[1 + ncap],
         groups = a[3 + ncap];
-      /* the same substitutions as String.prototype.replace: $$ $& $` $' $1-$99 $<name> */
-      return rep.replace(/\$(\$|&|`|'|\d\d?|<([^>]*)>)/g, (t, k, name) => {
+      /* the same substitutions as String.prototype.replace: $$ $& $` $' $1-$99 $<name>; and \n \t \\, since the box holds only one line */
+      return rep.replace(/\$(\$|&|`|'|\d\d?|<([^>]*)>)|\\([nt\\])/g, (t, k, name, code) => {
+        if (code) return { n: "\n", t: "\t", "\\": "\\" }[code];
         if (k === "$") return "$";
         if (k === "&") return m;
         if (k === "`") return s.slice(0, at);
@@ -469,17 +535,17 @@ textTool({
       label: "Replace with",
       type: "text",
       default: "",
-      hint: "With regular expressions, $1 puts back the first group, $& the whole match and $$ a dollar sign.",
+      hint: "With regular expressions, $1 puts back the first group, $& the whole match, $$ a dollar sign, \\n a line break and \\t a tab.",
     },
     { id: "icase", label: "Ignore upper and lower case", type: "check", default: true },
     { id: "whole", label: "Whole words only", type: "check", default: false },
-    { id: "regex", label: "Regular expression", type: "check", default: false },
+    { id: "regex", label: "Regular expression", type: "check", default: false, hint: "^ and $ match the start and end of every line." },
   ],
   fn: async ({ in: s }, o) => {
     if (!o.find) return { text: s, note: "Write what to find." };
     let src = o.regex ? o.find : reEscape(o.find);
     if (o.whole) src = `(?<![\\p{L}\\p{N}_])(?:${src})(?![\\p{L}\\p{N}_])`;
-    const flags = "gu" + (o.icase ? "i" : "");
+    const flags = "gu" + (o.regex ? "m" : "") + (o.icase ? "i" : "");
     try {
       new RegExp(src, flags);
     } catch (e) {
@@ -897,26 +963,29 @@ textTool({
     if (o.mode === "nato")
       return lines(s)
         .map((l) =>
-          [...noAccents(l)]
+          [...toAz(l)]
             .map((c) => (/[a-z]/i.test(c) ? NATO[c.toLowerCase().charCodeAt(0) - 97] : /\d/.test(c) ? DIGITS[c] : c === " " ? "/" : c))
             .join(" "),
         )
         .join("\n");
-    return lines(s)
+    const skipped = new Set();
+    const text = lines(s)
       .map((l) =>
-        noAccents(l)
+        toAz(l)
           .toLowerCase()
           .split(/\s+/)
           .filter(Boolean)
           .map((w) =>
-            [...w]
-              .map((c) => MORSE[c])
+            graphemes(w)
+              .map((c) => MORSE[c] || (skipped.add(c), ""))
               .filter(Boolean)
               .join(" "),
           )
+          .filter(Boolean)
           .join(" / "),
       )
       .join("\n");
+    return { text, note: skipped.size ? `Left out, because Morse code has no sign for it: ${[...skipped].slice(0, 20).join(" ")}` : "" };
   },
 });
 
@@ -1054,6 +1123,7 @@ textTool({
         ['"', "Double quotes"],
         ["'", "Single quotes"],
       ],
+      hint: "A quote inside an item is doubled, as CSV and SQL expect.",
     },
     { id: "trim", label: "Trim spaces and skip empty items", type: "check", default: true },
   ],
@@ -1061,7 +1131,7 @@ textTool({
     const sep = unesc(o.sep);
     let items = o.mode === "split" ? (sep.trim() && o.trim ? s.split(sep.trim()) : s.split(sep || ",")) : lines(s);
     if (o.trim) items = items.map((x) => x.trim()).filter(Boolean);
-    items = items.map((x) => o.quote + x + o.quote);
+    if (o.quote) items = items.map((x) => o.quote + x.replaceAll(o.quote, o.quote + o.quote) + o.quote);
     return { text: items.join(o.mode === "split" ? "\n" : sep), note: plural(items.length, "item") };
   },
 });
@@ -1202,13 +1272,47 @@ textTool({
 
 const EXTRACT = {
   email: ["Email addresses", /[\p{L}\p{N}._%+-]+@[\p{L}\p{N}.-]+\.\p{L}{2,}/gu],
-  url: ["Web addresses", /\b(?:https?:\/\/|www\.)[^\s<>"'()]+[^\s<>"'().,;:!?]/giu],
-  phone: ["Phone numbers", /(?<![\d\w])\+?\d[\d ().-]{6,}\d(?![\d\w])/g],
+  /* brackets belong to the address when they come in pairs, as in /wiki/Foo_(bar) */
+  url: ["Web addresses", /\b(?:https?:\/\/|www\.)(?:[^\s<>"'()]|\([^\s<>"'()]*\))*(?:[^\s<>"'().,;:!?]|\([^\s<>"'()]*\))/giu],
+  phone: ["Phone numbers"],
   num: ["Numbers", /-?\d+(?:[.,]\d+)*/g],
   tag: ["Hashtags", /(?<![\p{L}\p{N}_&])#[\p{L}\p{N}_]+/gu],
   at: ["@mentions", /(?<![\p{L}\p{N}_.])@[A-Za-z0-9_.]{1,30}[A-Za-z0-9_]/gu],
   ip: ["IP addresses", /\b(?:(?:25[0-5]|2[0-4]\d|1?\d?\d)\.){3}(?:25[0-5]|2[0-4]\d|1?\d?\d)\b/g],
 };
+/* Runs of digits that look like telephone numbers. Dates, card numbers and IP addresses are recognised first and passed over.
+   [pattern, most digits it may hold]; a pattern that ran on into the next number gives back whole groups until it fits. */
+const NOT_PHONE =
+    /(?:(?:1[5-9]|2\d)\d\d[-.]\d{1,2}[-.]\d{1,2}|\d{1,2}[-.]\d{1,2}[-.](?:1[5-9]|2\d)\d\d|(?:19|20)\d\d(?:0[1-9]|1[0-2])(?:0[1-9]|[12]\d|3[01])|\d{1,3}(?:\.\d{1,3}){3}|\d{4}(?:[ -]\d{4}){3}(?:[ -]\d{1,3})?|3\d{3}[ -]\d{6}[ -]\d{5}|\d{13,})(?![\w])/y,
+  PHONE = [
+    [/(?:\+?1[ .-]?)?(?:\(\d{3}\)[ .-]?|\d{3}[ .-]?)\d{3}[ .-]?\d{4}/y, 11],
+    [/\+\d{8,15}/y, 15],
+    [/\+\d{1,3}(?:[ .-]?\(?\d{1,5}\)?){2,7}/y, 13],
+    [/\(?0\d{1,4}\)?(?:[ .-]?\d{2,4}){2,5}/y, 11],
+    [/\d{3}[.-]\d{4}|[2-9]\d{3}[ -]\d{4}|\d{2}(?: \d{2}){3,4}|\d{7,12}/y, 12],
+  ];
+function findPhones(s) {
+  const out = [],
+    try_ = (re, i) => ((re.lastIndex = i), re.exec(s)?.[0]),
+    count = (x) => x.replace(/\D/g, "").length;
+  for (let i = 0; i < s.length; i++) {
+    if (!/[\d+(]/.test(s[i]) || (i && /[\w.,+]/.test(s[i - 1]))) continue;
+    const skip = try_(NOT_PHONE, i);
+    if (skip) {
+      i += skip.length;
+      continue;
+    }
+    for (const [re, most] of PHONE) {
+      let m = try_(re, i);
+      while (m && count(m) > most) m = /[ .-]/.test(m) ? m.replace(/[ .-]+\(?\d+\)?$/, "") : "";
+      if (!m || count(m) < 7 || /^(?:\w|[.,-]\d)/.test(s.slice(i + m.length))) continue;
+      out.push(m);
+      i += m.length - 1;
+      break;
+    }
+  }
+  return out;
+}
 textTool({
   id: "extract",
   name: "Extract from Text",
@@ -1221,8 +1325,7 @@ textTool({
     { id: "uniq", label: "Each one only once", type: "check", default: true },
   ],
   fn: ({ in: s }, o) => {
-    let m = [...s.matchAll(EXTRACT[o.what][1])].map((x) => x[0]);
-    if (o.what === "phone") m = m.filter((x) => x.replace(/\D/g, "").length >= 7);
+    let m = o.what === "phone" ? findPhones(s) : [...s.matchAll(EXTRACT[o.what][1])].map((x) => x[0]);
     if (o.uniq) m = [...new Set(m)];
     return { text: m.join("\n"), note: `Found ${m.length.toLocaleString()}` };
   },
@@ -1257,34 +1360,60 @@ class RawNum {
   toString() {
     return this.s;
   }
-  toJSON() {
-    return JSON.rawJSON ? JSON.rawJSON(this.s) : this.s;
-  }
 }
-const parseJson = (
-  s,
-  keep = (src) => {
-    if (!JSON.rawJSON)
-      throw Object.assign(new Error(`This browser would round the number ${src}. Use a current Chrome, Edge or Firefox.`), { mine: true });
-    return JSON.rawJSON(src);
-  },
-) => {
+/* JSON read without losing anything JavaScript objects would: keys stay in the order written, even "10" before "2", and numbers too long
+   to hold keep their digits. Objects become Maps. s has already been checked by JSON.parse, so this only has to follow it. */
+function jsonTree(s) {
+  const re = /\s*(?:("[^"\\]*(?:\\.[^"\\]*)*")|(-?\d[\d.eE+-]*)|(true|false|null)|([[{\]},:]))/y;
+  const next = () => re.exec(s);
+  const value = (m) => {
+    if (m[1]) return JSON.parse(m[1]);
+    if (m[2]) return lossyNum(+m[2], m[2]) ? new RawNum(m[2]) : +m[2];
+    if (m[3]) return { true: true, false: false, null: null }[m[3]];
+    const list = m[4] === "[",
+      out = list ? [] : new Map();
+    for (let t = next(); t[4] !== "]" && t[4] !== "}"; t = next()) {
+      if (t[4] === ",") continue;
+      if (list) out.push(value(t));
+      else {
+        next();
+        out.set(JSON.parse(t[1]), value(next()));
+      }
+    }
+    return out;
+  };
+  return value(next());
+}
+/* checks with JSON.parse, which words its mistakes well, then reads */
+const readJson = (s) => {
   try {
-    return JSON.parse(s, (k, v, c) => (typeof v === "number" && c?.source != null && lossyNum(v, c.source) ? keep(c.source) : v));
+    JSON.parse(s);
   } catch (e) {
-    throw e.mine ? e : jsonErr(s, e);
+    throw jsonErr(s, e);
+  }
+  try {
+    return jsonTree(s);
+  } catch (e) {
+    throw e instanceof RangeError ? new Error("This JSON is nested too deeply to convert.") : e;
   }
 };
+function jsonText(v, step = "", pad = "") {
+  if (v instanceof RawNum) return v.s;
+  if (v === null || typeof v !== "object") return JSON.stringify(v);
+  const list = Array.isArray(v),
+    [open, close] = list ? "[]" : "{}",
+    inner = pad + step,
+    parts = list
+      ? v.map((x) => jsonText(x, step, inner))
+      : [...v].map(([k, x]) => JSON.stringify(k) + (step ? ": " : ":") + jsonText(x, step, inner));
+  return !parts.length
+    ? open + close
+    : step
+      ? `${open}\n${inner}${parts.join(`,\n${inner}`)}\n${pad}${close}`
+      : open + parts.join(",") + close;
+}
 const sortKeys = (v) =>
-  Array.isArray(v)
-    ? v.map(sortKeys)
-    : v && typeof v === "object" && !JSON.isRawJSON?.(v)
-      ? Object.fromEntries(
-          Object.keys(v)
-            .sort()
-            .map((k) => [k, sortKeys(v[k])]),
-        )
-      : v;
+  Array.isArray(v) ? v.map(sortKeys) : v instanceof Map ? new Map([...v.keys()].sort().map((k) => [k, sortKeys(v.get(k))])) : v;
 textTool({
   id: "json",
   name: "JSON Formatter",
@@ -1331,7 +1460,7 @@ textTool({
   ],
   fn: ({ in: s }, o) => {
     if (!s.trim()) return "";
-    let v = parseJson(s);
+    let v = readJson(s);
     const dup = dupKey(s);
     if (dup && o.dups !== "last")
       throw new Error(
@@ -1339,7 +1468,7 @@ textTool({
       );
     if (o.sort) v = sortKeys(v);
     return {
-      text: JSON.stringify(v, null, o.mode === "min" ? 0 : o.ind === "t" ? "\t" : +o.ind),
+      text: jsonText(v, o.mode === "min" ? "" : o.ind === "t" ? "\t" : " ".repeat(o.ind)),
       note: dup ? `Valid JSON. Keys that appeared twice, such as "${dup.key}", kept only their last value` : "Valid JSON",
     };
   },
@@ -1418,7 +1547,7 @@ function parseDelimited(s, d) {
   return rows;
 }
 const csvField = (v, d, safe) => {
-  let s = v == null ? "" : typeof v === "object" && !(v instanceof RawNum) ? JSON.stringify(v) : String(v);
+  let s = v == null ? "" : typeof v === "object" ? jsonText(v) : String(v);
   if (safe && typeof v === "string" && /^[=+\-@\t\r]/.test(s) && isNaN(s)) s = "'" + s;
   return /["\r\n]/.test(s) || s.includes(d) || /^\s|\s$/.test(s) ? `"${s.replaceAll('"', '""')}"` : s;
 };
@@ -1428,6 +1557,8 @@ const yamlStr = (s) =>
   /^[A-Za-z_][\w .\/-]*$/.test(s) && !/\s$/.test(s) && !/^(true|false|yes|no|on|off|y|n|null)$/i.test(s)
     ? s
     : JSON.stringify(s).replace(/[\u007f-\u009f\u2028\u2029\ufeff]/g, (c) => "\\u" + c.charCodeAt(0).toString(16).padStart(4, "0"));
+/* how many things a list or object holds; 0 for anything else */
+const size = (v) => (Array.isArray(v) ? v.length : v instanceof Map ? v.size : 0);
 function toYaml(v, ind = "", depth = 0) {
   if (depth > 128) throw new Error("This JSON is nested too deeply to convert.");
   if (v === null) return "null";
@@ -1435,25 +1566,17 @@ function toYaml(v, ind = "", depth = 0) {
   if (typeof v !== "object") return typeof v === "string" ? yamlStr(v) : String(v);
   if (Array.isArray(v))
     return v.length
-      ? v
-          .map(
-            (x) =>
-              `${ind}- ${x && typeof x === "object" && !(x instanceof RawNum) && Object.keys(x).length ? toYaml(x, ind + "  ", depth + 1).trimStart() : toYaml(x, ind + "  ", depth + 1)}`,
-          )
-          .join("\n")
+      ? v.map((x) => `${ind}- ${size(x) ? toYaml(x, ind + "  ", depth + 1).trimStart() : toYaml(x, ind + "  ", depth + 1)}`).join("\n")
       : "[]";
-  const ks = Object.keys(v);
-  if (!ks.length) return "{}";
-  return ks
-    .map((k) => {
-      const x = v[k],
-        key = yamlStr(k);
-      return x && typeof x === "object" && !(x instanceof RawNum) && Object.keys(x).length
-        ? `${ind}${key}:\n${toYaml(x, ind + "  ", depth + 1)}`
-        : `${ind}${key}: ${toYaml(x, ind + "  ", depth + 1)}`;
+  if (!v.size) return "{}";
+  return [...v]
+    .map(([k, x]) => {
+      const key = yamlStr(k);
+      return size(x) ? `${ind}${key}:\n${toYaml(x, ind + "  ", depth + 1)}` : `${ind}${key}: ${toYaml(x, ind + "  ", depth + 1)}`;
     })
     .join("\n");
 }
+const NOT_XML = /[\0-\x08\x0b\x0c\x0e-\x1f\ufffe\uffff]|[\ud800-\udbff](?![\udc00-\udfff])|(?<![\ud800-\udbff])[\udc00-\udfff]/g;
 const xmlEsc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
 /* reversible, as in .NET's XmlConvert.EncodeName: a character a name cannot hold becomes _xHHHH_, and so does an "_" that would
    otherwise read as the start of one, so "a b" (a_x0020_b) and "a_b" stay two different names */
@@ -1474,10 +1597,9 @@ const xmlName = (k) => {
 function toXml(v, name, ind = "", depth = 0) {
   if (depth > 128) throw new Error("This JSON is nested too deeply to convert.");
   if (Array.isArray(v)) return v.length ? v.map((x) => toXml(x, name, ind, depth + 1)).join("\n") : `${ind}<${name} type="array"/>`;
-  if (v && typeof v === "object" && !(v instanceof RawNum)) {
-    const ks = Object.keys(v);
-    return ks.length
-      ? `${ind}<${name}>\n${ks.map((k) => toXml(v[k], xmlName(k), ind + "  ", depth + 1)).join("\n")}\n${ind}</${name}>`
+  if (v instanceof Map) {
+    return v.size
+      ? `${ind}<${name}>\n${[...v].map(([k, x]) => toXml(x, xmlName(k), ind + "  ", depth + 1)).join("\n")}\n${ind}</${name}>`
       : `${ind}<${name}/>`;
   }
   return v == null ? `${ind}<${name}/>` : `${ind}<${name}>${xmlEsc(v)}</${name}>`;
@@ -1485,10 +1607,12 @@ function toXml(v, name, ind = "", depth = 0) {
 const toRows = (v) => {
   const arr = Array.isArray(v) ? v : [v];
   if (arr.every((r) => Array.isArray(r))) return { rows: arr, head: false };
-  const rec = (r) => r && typeof r === "object" && !(r instanceof RawNum),
-    keys = [...new Set(arr.flatMap((r) => (rec(r) ? Object.keys(r) : ["value"])))];
+  const rec = (r) => r instanceof Map || Array.isArray(r),
+    /* a list among objects is spread over columns named 0, 1, 2 */
+    of = (r) => (Array.isArray(r) ? new Map(r.map((x, i) => [String(i), x])) : r),
+    keys = [...new Set(arr.flatMap((r) => (rec(r) ? [...of(r).keys()] : ["value"])))];
   return {
-    rows: [keys, ...arr.map((r) => keys.map((k) => (rec(r) ? (Object.hasOwn(r, k) ? r[k] : null) : k === "value" ? r : null)))],
+    rows: [keys, ...arr.map((r) => keys.map((k) => (rec(r) ? (of(r).get(k) ?? null) : k === "value" ? r : null)))],
     head: true,
   };
 };
@@ -1607,26 +1731,31 @@ textTool({
         .filter(Boolean)
         .join(". ");
       return {
-        text: JSON.stringify(
-          body.map((r) => Object.fromEntries(keys.map((k, i) => [k, o.guess ? guessVal(r[i] ?? "") : (r[i] ?? "")]))),
-          null,
-          2,
+        text: jsonText(
+          body.map((r) => new Map(keys.map((k, i) => [k, o.guess ? guessVal(r[i] ?? "") : (r[i] ?? "")]))),
+          "  ",
         ),
         note,
       };
     }
-    const v = parseJson(s, (src) => new RawNum(src)),
+    const v = readJson(s),
       dup = dupKey(s);
     if (dup)
       throw new Error(
         `The key "${dup.key}" appears twice in the same object (line ${dup.line}), and converting would keep only one. Rename or remove one first.`,
       );
     if (o.mode === "j2y") return toYaml(v);
-    if (o.mode === "j2x")
-      return (
+    if (o.mode === "j2x") {
+      /* XML has no way to write these, not even as a code, so a file that holds one cannot be opened */
+      let lost = 0;
+      const text =
         '<?xml version="1.0" encoding="UTF-8"?>\n' +
-        (Array.isArray(v) ? (v.length ? `<root>\n${toXml(v, "item", "  ")}\n</root>` : `<root type="array"/>`) : toXml(v, "root"))
-      );
+        (Array.isArray(v) ? (v.length ? `<root>\n${toXml(v, "item", "  ")}\n</root>` : `<root type="array"/>`) : toXml(v, "root"));
+      return {
+        text: text.replace(NOT_XML, () => (lost++, "\ufffd")),
+        note: lost ? `${plural(lost, "control character")} XML cannot hold became \ufffd` : "",
+      };
+    }
     const { rows, head } = toRows(v);
     return {
       text: rows.map((r) => r.map((x) => csvField(x, d, o.safe)).join(d)).join("\n"),
@@ -1686,14 +1815,16 @@ textTool({
   },
 });
 
-/* an address may hold a % that starts no valid code; show it as written */
-const plainUrl = (s) => {
-  try {
-    return decodeURIComponent(s);
-  } catch {
-    return s;
-  }
-};
+/* An address in plain letters. Codes that stand for /, ?, # and the like stay as codes, because there they mean something else
+   (a%2Fb is one name, a/b is two), and so does a % that starts no valid code. */
+const plainUrl = (s) =>
+  s.replace(/(?:%[\da-f]{2})+/gi, (m) => {
+    try {
+      return decodeURI(m.replace(/%25/g, "%2525"));
+    } catch {
+      return m;
+    }
+  });
 textTool({
   id: "url",
   name: "URL Encoder and Parser",
@@ -1714,13 +1845,22 @@ textTool({
         ["parse", "Split an address into parts"],
       ],
     },
+    {
+      id: "plus",
+      label: "Read + as a space",
+      type: "check",
+      default: true,
+      hint: "Forms write a space as +. Turn this off for text such as C++.",
+      show: (o) => o.mode === "dec",
+    },
   ],
   fn: ({ in: s }, o) => {
     if (o.mode === "enc") return encodeURIComponent(s);
-    if (o.mode === "encu") return encodeURI(s);
+    /* codes already in the address stay as they are, so %20 does not become %2520 */
+    if (o.mode === "encu") return encodeURI(s).replace(/%25(?=[\da-f]{2})/gi, "%");
     if (o.mode === "dec") {
       try {
-        return decodeURIComponent(s.replace(/\+/g, " "));
+        return decodeURIComponent(o.plus ? s.replace(/\+/g, " ") : s);
       } catch {
         throw new Error("This contains a % that is not followed by a valid code.");
       }
@@ -1745,7 +1885,11 @@ textTool({
         ]),
         qs.length && h("div", { class: "chk" }, h("h3", {}, "Query parameters"), kv(qs.map(([k, v]) => [k, v, true]))),
       ],
-      text: JSON.stringify(Object.fromEntries(qs), null, 2),
+      text: jsonText(
+        /* a parameter given more than once becomes a list */
+        qs.reduce((m, [k, v]) => m.set(k, m.has(k) ? [].concat(m.get(k), v) : v), new Map()),
+        "  ",
+      ),
     };
   },
 });
@@ -2036,26 +2180,36 @@ textTool({
     if (parts.length < 2) throw new Error("A JWT has two or three parts separated by dots.");
     const dec = (p) => {
       try {
-        return JSON.parse(fromUtf8(b64.dec(p)));
+        const v = readJson(fromUtf8(b64.dec(p)));
+        if (v instanceof Map) return v;
+        throw new Error();
       } catch {
         throw new Error("A part of this token is not valid Base64 JSON.");
       }
     };
     const head = dec(parts[0]),
       body = dec(parts[1]),
+      exp = body.get("exp"),
       now = Date.now() / 1000,
-      when = (t) => (typeof t === "number" ? `${new Date(t * 1000).toLocaleString()} (${t < now ? "past" : "future"})` : null);
+      when = (t) => (typeof t === "number" ? `${new Date(t * 1000).toLocaleString()} (${t < now ? "past" : "future"})` : null),
+      show = (v) => (v && typeof v === "object" ? jsonText(v) : (v ?? ""));
     return {
-      text: JSON.stringify({ header: head, payload: body }, null, 2),
+      text: jsonText(
+        new Map([
+          ["header", head],
+          ["payload", body],
+        ]),
+        "  ",
+      ),
       el: kv([
-        ["Algorithm", head.alg ?? "?"],
-        body.iss && ["Issuer", body.iss],
-        body.sub && ["Subject", body.sub],
-        body.iat && ["Issued", when(body.iat)],
-        body.nbf && ["Not before", when(body.nbf)],
-        body.exp && ["Expires", when(body.exp)],
+        ["Algorithm", show(head.get("alg")) || "?"],
+        body.get("iss") && ["Issuer", show(body.get("iss"))],
+        body.get("sub") && ["Subject", show(body.get("sub"))],
+        body.get("iat") && ["Issued", when(body.get("iat"))],
+        body.get("nbf") && ["Not before", when(body.get("nbf"))],
+        body.get("exp") && ["Expires", when(body.get("exp"))],
       ]),
-      note: body.exp ? (body.exp < now ? "This token has expired." : "Not expired yet.") : "",
+      note: exp ? (exp < now ? "This token has expired." : "Not expired yet.") : "",
     };
   },
 });
@@ -2089,9 +2243,10 @@ textTool({
       type: "select",
       default: "auto",
       choices: [
-        ["auto", "Work it out (from 100,000,000,000 up is milliseconds)"],
+        ["auto", "Work it out from its length"],
         ["s", "Seconds"],
         ["ms", "Milliseconds"],
+        ["us", "Microseconds"],
       ],
     },
   ],
@@ -2110,19 +2265,35 @@ textTool({
         label = l;
       if (/^-?\d+(\.\d+)?$/.test(l)) {
         const n = +l,
-          ms = o.unit === "ms" || (o.unit !== "s" && Math.abs(n) >= 1e11);
-        d = new Date(ms ? n : n * 1000);
-        if (o.unit !== "s" && o.unit !== "ms") label = `${l} (read as ${ms ? "milliseconds" : "seconds"})`;
+          /* seconds reach 11 digits in the year 5138, so a longer number is a finer unit */
+          size = Math.abs(n),
+          unit = o.unit !== "auto" ? o.unit : size < 1e11 ? "s" : size < 1e14 ? "ms" : size < 1e17 ? "us" : "ns";
+        d = new Date(n * { s: 1000, ms: 1, us: 1e-3, ns: 1e-6 }[unit]);
+        if (o.unit === "auto")
+          label = `${l} (read as ${{ s: "seconds", ms: "milliseconds", us: "microseconds", ns: "nanoseconds" }[unit]})`;
       } else {
-        const m = /^(\d{4})-(\d\d)-(\d\d)(?:[T ](\d\d):(\d\d)(?::(\d\d))?)?/.exec(l);
+        const m = /^(\d{4})-(\d\d)-(\d\d)(?:[T ](\d\d):(\d\d)(?::(\d\d)(?:[.,](\d+))?)?)?\s*(Z|UTC|GMT|[+-]\d\d(?::?\d\d)?)?$/i.exec(l);
         if (m) {
-          const [, y, mo, da, hh, mm, ss] = m.map((x) => +(x ?? 0));
+          const [y, mo, da, hh, mm, ss] = m.slice(1, 7).map((x) => +(x ?? 0)),
+            zone = m[8];
           if (!(mo >= 1 && mo <= 12 && da >= 1 && da <= new Date(Date.UTC(y, mo, 0)).getUTCDate() && hh <= 23 && mm <= 59 && ss <= 59)) {
             rows.push([l, "Not a real date or time"]);
             continue;
           }
-        }
-        d = new Date(/^\d{4}-\d\d-\d\d \d/.test(l) ? l.replace(" ", "T") : l);
+          /* without a zone it is the time on this clock, for a bare date as well */
+          d = new Date(0);
+          d.setFullYear(y, mo - 1, da);
+          d.setHours(hh, mm, ss, +`0.${m[7] || 0}` * 1000);
+          if (zone) {
+            const [, sign, zh, zm] = /([+-])(\d\d):?(\d\d)?/.exec(zone) || [];
+            d = new Date(
+              new Date(0).setUTCFullYear(y, mo - 1, da) +
+                ((hh * 60 + mm) * 60 + ss) * 1000 +
+                +`0.${m[7] || 0}` * 1000 -
+                (sign ? (sign === "-" ? -1 : 1) * (+zh * 60 + +(zm || 0)) * 60000 : 0),
+            );
+          }
+        } else d = new Date(l);
       }
       rows.push(isNaN(d) ? [l, "Not a date or timestamp this can read"] : show(d, label));
     }
@@ -2401,7 +2572,23 @@ const xmlParseError = (doc) =>
   [...doc.getElementsByTagName("parsererror")].find((e) =>
     ["http://www.w3.org/1999/xhtml", "http://www.mozilla.org/newlayout/xml/parsererror.xml"].includes(e.namespaceURI),
   );
-function fmtXml(node, ind, min) {
+/* The DOCTYPE as written. The browser's own copy leaves out the part in [ ], where entities are declared. */
+function doctypeOf(s) {
+  const plain = s.replace(/<!--[\s\S]*?-->|<\?[\s\S]*?\?>/g, (m) => " ".repeat(m.length)),
+    from = plain.indexOf("<!DOCTYPE");
+  if (from < 0) return "";
+  let quote = "",
+    deep = 0;
+  for (let i = from + 9; i < s.length; i++) {
+    const c = plain[i];
+    if (quote) quote = c === quote ? "" : quote;
+    else if (c === '"' || c === "'") quote = c;
+    else if (c === "[" || c === "]") deep += c === "[" ? 1 : -1;
+    else if (c === ">" && !deep) return s.slice(from, i + 1);
+  }
+  return "";
+}
+function fmtXml(node, ind, min, doctype) {
   const out = [],
     nl = min ? "" : "\n",
     step = min ? "" : "  ";
@@ -2418,16 +2605,21 @@ function fmtXml(node, ind, min) {
     if (n.nodeType === 4) return out.push(pre + `<![CDATA[${n.nodeValue}]]>`);
     if (n.nodeType === 8) return min ? null : out.push(pre + `<!--${n.nodeValue}-->`);
     if (n.nodeType === 7) return out.push(pre + `<?${n.target} ${n.data}?>`);
+    if (n.nodeType === 10) return out.push(pre + doctype);
     if (n.nodeType !== 1) return;
     const sp = n.getAttribute("xml:space");
     keep = sp === "preserve" ? true : sp === "default" ? false : keep;
-    const attrs = [...n.attributes].map((a) => ` ${a.name}="${xmlEsc(a.value)}"`).join("");
+    const attrs = [...n.attributes]
+      .map((a) => ` ${a.name}="${xmlEsc(a.value).replace(/[\t\n\r]/g, (c) => `&#${c.charCodeAt(0)};`)}"`)
+      .join("");
     /* xml:space="preserve", set here or on a parent, means every space inside counts */
     if (keep) return exact(n, pre, attrs);
+    /* a value that is only a space is still a value; one that holds a line break is taken for layout */
+    if (n.childNodes.length && !n.children.length && !n.textContent.trim() && !/[\r\n]/.test(n.textContent)) return exact(n, pre, attrs);
     const kids = [...n.childNodes].filter((k) => !(k.nodeType === 3 && !k.nodeValue.trim()));
     if (!kids.length) return out.push(`${pre}<${n.nodeName}${attrs}/>`);
-    /* text next to tags is part of the document, so mixed content is copied exactly as written */
-    if (kids.some((k) => (k.nodeType === 3 || k.nodeType === 4) && k.nodeValue.trim())) return exact(n, pre, attrs);
+    /* text next to tags is part of the document, so mixed content is copied exactly as written, and so is CDATA */
+    if (kids.some((k) => k.nodeType === 4 || (k.nodeType === 3 && k.nodeValue.trim()))) return exact(n, pre, attrs);
     out.push(`${pre}<${n.nodeName}${attrs}>`);
     for (const k of kids) walk(k, pre + step, keep);
     out.push(`${pre}</${n.nodeName}>`);
@@ -2465,7 +2657,10 @@ textTool({
         "Not well-formed XML: " + (err.textContent.split("\n").find((l) => /line|error/i.test(l)) || err.textContent).trim().slice(0, 200),
       );
     const decl = /^\s*<\?xml[^>]*\?>/.exec(s)?.[0].trim();
-    return { text: (decl ? decl + (o.mode === "min" ? "" : "\n") : "") + fmtXml(doc, "", o.mode === "min"), note: "Well-formed XML" };
+    return {
+      text: (decl ? decl + (o.mode === "min" ? "" : "\n") : "") + fmtXml(doc, "", o.mode === "min", doctypeOf(s)),
+      note: "Well-formed XML",
+    };
   },
 });
 
@@ -2496,13 +2691,10 @@ textTool({
     if (o.mode === "json") return JSON.stringify(s).slice(1, -1);
     if (o.mode === "unjson") {
       try {
+        /* quotes around the whole string come off; any other quote belongs to the text */
+        const body = /^"[^"\\]*(?:\\[\s\S][^"\\]*)*"$/.test(s) ? s.slice(1, -1) : s;
         return JSON.parse(
-          '"' +
-            s
-              .replace(/^"|"$/g, "")
-              .replace(/(^|[^\\])"/g, '$1\\"')
-              .replace(/\n/g, "\\n") +
-            '"',
+          `"${body.replace(/\\[\s\S]|["\0-\x1f]/g, (c) => (c === '"' ? '\\"' : c.length > 1 ? c : JSON.stringify(c).slice(1, -1)))}"`,
         );
       } catch {
         throw new Error("This has a backslash code that is not valid in JSON.");
@@ -2533,8 +2725,23 @@ function parseColor(s) {
   if (got[0] !== got[1]) return null;
   v = got[0];
   if (v.startsWith("#")) return [1, 3, 5].map((i) => parseInt(v.slice(i, i + 2), 16)).concat(1);
-  const m = v.match(/[\d.]+/g).map(Number);
-  return [m[0], m[1], m[2], m[3] ?? 1];
+  const nums = (t) =>
+    t
+      .replace(/^[^(]*\((?:\s*[a-z][\w-]*\s)?/, "")
+      .match(/-?[\d.]+(?:e[-+]?\d+)?|none/gi)
+      .map((x) => (x === "none" ? 0 : +x));
+  if (v.startsWith("rgb")) {
+    const m = nums(v);
+    return [m[0], m[1], m[2], m[3] ?? 1];
+  }
+  /* oklch(), lab(), color() and the like keep their own numbers, so the browser is asked for the same colour in sRGB */
+  c.fillStyle = "#000001";
+  c.fillStyle = `color(from ${v} srgb r g b / alpha)`;
+  if (!c.fillStyle.startsWith("color(srgb")) return null;
+  const m = nums(c.fillStyle),
+    out = m.slice(0, 3).map((x) => Math.round(Math.min(1, Math.max(0, x)) * 255));
+  /* past what most screens show: the nearest they can */
+  return Object.assign([...out, m[3] ?? 1], { beyond: m.slice(0, 3).some((x) => x < -0.002 || x > 1.002) });
 }
 const lum = ([r, g, b]) => {
   const f = (x) => ((x /= 255) <= 0.03928 ? x / 12.92 : ((x + 0.055) / 1.055) ** 2.4);
@@ -2554,7 +2761,7 @@ textTool({
   keys: "colour hex rgb hsl hsv cmyk wcag accessibility contrast checker",
   desc: "Convert a colour between HEX, RGB, HSL, HSV and CMYK, and check its contrast against another for accessibility.",
   inLabel: "Colour",
-  placeholder: "#16296b, rgb(22 41 107), hsl(227 66% 25%) or a name like teal",
+  placeholder: "#16296b, rgb(22 41 107), hsl(227 66% 25%), oklch(0.3 0.12 265) or a name like teal",
   options: [{ id: "bg", label: "Check contrast against", type: "text", default: "#ffffff" }],
   fn: ({ in: s }, o) => {
     const c = parseColor(s || "#16296b");
@@ -2603,6 +2810,7 @@ textTool({
       W = [255, 255, 255, 1],
       K = [0, 0, 0, 1];
     return {
+      note: c.beyond ? "This colour is more vivid than sRGB can show. These are the nearest values." : "",
       el: [
         h(
           "div",

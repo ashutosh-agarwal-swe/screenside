@@ -261,14 +261,9 @@ const embedPage = async (out, page) => {
   ].map((p) => rot(...p));
   const minX = Math.min(...cs.map((c) => c[0])),
     minY = Math.min(...cs.map((c) => c[1]));
-  const ep = await out.embedPage(page, { left: cb.x, bottom: cb.y, right: cb.x + cb.width, top: cb.y + cb.height }, [
-    cos,
-    -sin,
-    sin,
-    cos,
-    -minX,
-    -minY,
-  ]);
+  const m = [cos, -sin, sin, cos, -minX, -minY],
+    ep = await out.embedPage(page, { left: cb.x, bottom: cb.y, right: cb.x + cb.width, top: cb.y + cb.height }, m);
+  ep.m = m;
   ep.width = cw;
   ep.height = ch;
   return ep;
@@ -276,16 +271,63 @@ const embedPage = async (out, page) => {
 const placePage = (p, ep, cx, cy, cw, ch) => {
   const k = Math.min(cw / ep.width, ch / ep.height),
     w = ep.width * k,
-    hh = ep.height * k;
-  p.drawPage(ep, { x: cx + (cw - w) / 2, y: cy + (ch - hh) / 2, width: w, height: hh });
+    hh = ep.height * k,
+    x = cx + (cw - w) / 2,
+    y = cy + (ch - hh) / 2;
+  p.drawPage(ep, { x, y, width: w, height: hh });
+  return mulM(ep.m, [k, 0, 0, k, x, y]);
 };
+/* Brings the fields, links and comments of the placed pages onto their sheets, then takes the single pages out.
+   spots: [{ from: page, sheet, m }]; a page placed twice gets its fields once, and a picture of them the second time. */
+async function moveToSheets(doc, singles, spots) {
+  const ctx = doc.context,
+    N = PDFName.of,
+    first = new Map(),
+    on = new Map();
+  for (const { from, sheet, m } of spots) {
+    const again = first.has(from.ref);
+    if (!again) first.set(from.ref, { ref: sheet.ref, m, v: viewInfo(from), annots: (from.node.Annots()?.asArray() ?? []).slice() });
+    const list = on.get(sheet) || on.set(sheet, []).get(sheet);
+    for (const r of first.get(from.ref).annots) {
+      let d = ctx.lookup(r),
+        ref = r;
+      if (!(d instanceof PDFDict)) continue;
+      list.push(() => {
+        if (again || !(r instanceof PDFRef)) {
+          const ap = d.lookup(N("AP"))?.lookup(N("N")),
+            look = ap instanceof PDFDict ? ap.get(d.lookup(N("AS")) ?? N("Off")) : d.lookup(N("AP"))?.get(N("N"));
+          if (d.lookup(N("Subtype")) === N("Widget")) {
+            if (!look) return null;
+            d = ctx.obj({ Type: "Annot", Subtype: "Stamp", F: 68, Rect: d.lookup(N("Rect")), AP: { N: look } });
+          } else d = d.clone(ctx);
+          ref = ctx.register(d);
+        }
+        d.set(N("P"), sheet.ref);
+        d.delete(N("StructParent"));
+        return [ref, d, m];
+      });
+    }
+  }
+  /* copies are taken before anything moves */
+  const late = [...on].map(([sheet, list]) => [sheet, list.map((f) => f()).filter(Boolean)]);
+  moveDests(doc, (ref) => first.get(ref));
+  for (const [sheet, list] of late) {
+    for (const [, d, m] of list) moveAnnot(ctx, d, m);
+    if (list.length) sheet.node.set(N("Annots"), ctx.obj(list.map(([r]) => r)));
+  }
+  await doc.flush();
+  for (let i = 0; i < singles; i++) doc.removePage(0);
+  doc.catalog.lookup(N("AcroForm"))?.delete?.(N("XFA"));
+  for (const key of ["PageLabels", "Threads"]) doc.catalog.delete(N(key));
+  await tidyPages(doc, true);
+}
 tool({
   id: "nup",
   name: "N-up and Booklet",
   cat: "org",
   icon: "grid",
   desc: "Put two or four pages on each sheet, or reorder pages into a booklet for printing and folding.",
-  note: "Booklet reorders pages so that printing double-sided and folding the stack gives a readable booklet; empty half-pages are added when the count is not a multiple of four. Page links and form fields are not carried over.",
+  note: "Booklet reorders pages so that printing double-sided and folding the stack gives a readable booklet; empty half-pages are added when the count is not a multiple of four. Form answers, links, comments and bookmarks move with their pages.",
   accept: ["pdf"],
   verb: "Impose pages",
   options: [
@@ -315,9 +357,18 @@ tool({
   async run({ files: [f], opts: o }) {
     const idx = parseRanges(o.pages, f.pages),
       [pw, ph] = PAPER[o.paper],
-      out = await PDFDocument.create();
+      used = [...new Set(idx)],
+      /* the sheets are built at the end of the same file, so what is on the pages can move to them */
+      out = used.length === f.pages ? await freshDoc(f) : await loadDoc(await subsetPdf(await freshDoc(f), used)),
+      singles = out.getPages(),
+      spots = [],
+      place = (sheet, e, ...cell) => e && spots.push({ from: e.from, sheet, m: placePage(sheet, e.ep, ...cell) });
     const emb = [];
-    for (const i of idx) emb.push(await embedPage(out, f.doc.getPage(i)));
+    for (const i of idx) {
+      const from = singles[used.length === f.pages ? i : used.indexOf(i)],
+        seen = emb.find((e) => e.from === from);
+      emb.push(seen || { from, ep: await embedPage(out, from) });
+    }
     if (o.layout === "booklet") {
       while (emb.length % 4) emb.push(null);
       const N = emb.length,
@@ -328,9 +379,10 @@ tool({
       }
       for (const [l, r] of order) {
         const p = out.addPage([ph, pw]);
-        if (emb[l]) placePage(p, emb[l], 0, 0, ph / 2, pw);
-        if (emb[r]) placePage(p, emb[r], ph / 2, 0, ph / 2, pw);
+        place(p, emb[l], 0, 0, ph / 2, pw);
+        place(p, emb[r], ph / 2, 0, ph / 2, pw);
       }
+      await moveToSheets(out, singles.length, spots);
       return {
         files: [one(f, "-booklet", await out.save())],
         note: `Booklet of ${plural(order.length / 2, "sheet")} of paper (print double-sided, flip on the short edge)`,
@@ -356,8 +408,9 @@ tool({
           ];
     for (let i = 0; i < emb.length; i += cells[1].length) {
       const p = out.addPage(cells[0]);
-      for (const [k, cell] of cells[1].entries()) if (emb[i + k]) placePage(p, emb[i + k], ...cell);
+      for (const [k, cell] of cells[1].entries()) place(p, emb[i + k], ...cell);
     }
+    await moveToSheets(out, singles.length, spots);
     return {
       files: [one(f, "-nup", await out.save())],
       note: `Placed ${idx.length} page${idx.length === 1 ? "" : "s"} on ${out.getPageCount()} sheet${out.getPageCount() === 1 ? "" : "s"}`,
@@ -372,7 +425,7 @@ tool({
   cat: "org",
   icon: "rect",
   desc: "Scale every page onto A4 or US Letter, centred, without turning pages into pictures.",
-  note: "Text stays text and can still be selected. Page links and form fields are not carried over.",
+  note: "Text stays text and can still be selected. Form answers, links, comments and bookmarks are resized with the page. If you name some pages, the others stay as they are.",
   accept: ["pdf"],
   verb: "Resize pages",
   options: [
@@ -410,19 +463,20 @@ tool({
     optPages("Pages to resize"),
   ],
   async run({ files: [f], opts: o }) {
-    const idx = parseRanges(o.pages, f.pages),
+    const idx = [...new Set(parseRanges(o.pages, f.pages))],
       [pw, ph] = PAPER[o.paper],
-      out = await PDFDocument.create();
+      out = await freshDoc(f),
+      moved = new Map();
     for (const i of idx) {
-      const ep = await embedPage(out, f.doc.getPage(i)),
-        land = ep.width > ep.height;
-      let [W, H] = o.orient === "portrait" ? [pw, ph] : o.orient === "landscape" ? [ph, pw] : land ? [ph, pw] : [pw, ph];
-      let k = Math.min(W / ep.width, H / ep.height);
-      if (o.mode === "down") k = Math.min(1, k);
-      const w = ep.width * k,
-        hh = ep.height * k;
-      out.addPage([W, H]).drawPage(ep, { x: (W - w) / 2, y: (H - hh) / 2, width: w, height: hh });
+      const page = out.getPage(i),
+        v = viewInfo(page),
+        land = v.W > v.H,
+        [W, H] = o.orient === "portrait" ? [pw, ph] : o.orient === "landscape" ? [ph, pw] : land ? [ph, pw] : [pw, ph],
+        k = Math.min(W / v.W, H / v.H);
+      moved.set(page.ref, fitPage(out, page, W, H, o.mode === "down" ? Math.min(1, k) : k));
     }
+    moveDests(out, (ref) => moved.get(ref));
+    out.catalog.lookup(PDFName.of("AcroForm"))?.delete?.(PDFName.of("XFA"));
     return {
       files: [one(f, "-resized", await out.save())],
       note: `Resized ${idx.length} page${idx.length === 1 ? "" : "s"} to ${o.paper === "a4" ? "A4" : "US Letter"}`,
@@ -450,22 +504,22 @@ tool({
   desc: "Turn a colour PDF into shades of grey, for printing without colour ink.",
   accept: ["pdf"],
   verb: "Convert to greyscale",
-  options: [optDpi, optPages()],
+  options: [optDpi, optPages("Pages to convert")],
   async run({ files: [f], opts: o, progress }) {
-    const idx = parseRanges(o.pages, f.pages),
-      out = await PDFDocument.create();
+    const idx = [...new Set(parseRanges(o.pages, f.pages))],
+      out = await freshDoc(f);
     await withJs(f.bytes, async (js) => {
       for (const i of idx) {
         progress(`Rendering page ${i + 1}${nth(idx, i)}…`);
-        const { cv, w, h: ph } = await renderPage(js, i + 1, { scale: +o.dpi / 72 });
-        const img = await out.embedJpg(await canvasBytes(lumaCanvas(cv), "image/jpeg", 0.85));
-        out.addPage([w, ph]).drawImage(img, { x: 0, y: 0, width: w, height: ph });
+        const { cv } = await renderPage(js, i + 1, { scale: +o.dpi / 72 });
+        await pictureInPlace(out, out.getPage(i), await canvasBytes(lumaCanvas(cv), "image/jpeg", 0.85));
         cv.width = cv.height = 0;
       }
     });
+    await tidyPages(out, idx.length === f.pages);
     return {
       files: [one(f, "-gray", await out.save())],
-      note: `Greyscaled ${idx.length} page${idx.length === 1 ? "" : "s"}. Each is now a picture: text can no longer be selected or searched`,
+      note: `Greyscaled ${idx.length} page${idx.length === 1 ? "" : "s"}. Each is now a picture: text can no longer be selected or searched${idx.length < f.pages ? ". The other pages are unchanged" : ""}`,
     };
   },
 });
@@ -748,18 +802,18 @@ tool({
   cat: "conv",
   icon: "rotL",
   desc: "Straighten pages that were scanned or photographed at a slight tilt.",
-  note: "Finds each page's tilt by eye (up to about 4 degrees) and re-renders it straightened. Every page becomes a picture, so text can no longer be selected or searched.",
+  note: "Finds each page's tilt by eye (up to about 4 degrees) and re-renders it straightened. Each page it works on becomes a picture, so text can no longer be selected or searched. If you name some pages, the others stay as they are.",
   accept: ["pdf"],
   verb: "Straighten pages",
-  options: [optDpi, optPages()],
+  options: [optDpi, optPages("Pages to straighten")],
   async run({ files: [f], opts: o, progress }) {
-    const idx = parseRanges(o.pages, f.pages),
-      out = await PDFDocument.create(),
+    const idx = [...new Set(parseRanges(o.pages, f.pages))],
+      out = await freshDoc(f),
       fixed = [];
     await withJs(f.bytes, async (js) => {
       for (const i of idx) {
         progress(`Measuring page ${i + 1}${nth(idx, i)}…`);
-        let { cv, w, h: ph } = await renderPage(js, i + 1, { scale: +o.dpi / 72 });
+        let { cv } = await renderPage(js, i + 1, { scale: +o.dpi / 72 });
         const deg = await skewAngle(cv);
         if (deg) fixed.push([i + 1, deg]);
         if (deg) {
@@ -775,11 +829,11 @@ tool({
           cv.width = cv.height = 0;
           cv = rc;
         }
-        const img = await out.embedJpg(await canvasBytes(cv, "image/jpeg", 0.85));
-        out.addPage([w, ph]).drawImage(img, { x: 0, y: 0, width: w, height: ph });
+        await pictureInPlace(out, out.getPage(i), await canvasBytes(cv, "image/jpeg", 0.85));
         cv.width = cv.height = 0;
       }
     });
+    await tidyPages(out, idx.length === f.pages);
     const list =
       fixed.length <= 8
         ? fixed.map(([p, d]) => `p${p} by ${dec(Math.abs(d), 2)}°${d > 0 ? " right" : " left"}`).join(", ")
@@ -913,8 +967,8 @@ async function describePdf(bytes, progress) {
   const mark = doc.catalog.lookup(N("MarkInfo")),
     tagged = doc.catalog.has(N("StructTreeRoot")) || (mark instanceof PDFDict && mark.lookup(N("Marked"))?.asBoolean?.());
   const linear = /\/Linearized\s/.test(new TextDecoder("latin1").decode(bytes.subarray(0, 2048)));
-  const outline = doc.catalog.lookup(N("Outlines")),
-    bookmarks = outline instanceof PDFDict ? (outline.lookup(N("Count"))?.asNumber?.() ?? 0) : 0;
+  /* /Count leaves out the ones inside a closed bookmark, and some programs write it wrong or not at all */
+  const marks = (list) => list.reduce((n, b) => n + 1 + marks(b.kids), 0);
   let fields = 0;
   try {
     fields = doc.getForm().getFields().length;
@@ -930,7 +984,7 @@ async function describePdf(bytes, progress) {
         `Words: ${words.toLocaleString()} · characters without spaces: ${chars.toLocaleString()}`,
         `Tagged for screen readers: ${tagged ? "yes" : "no"}`,
         `Fast web view: ${linear ? "yes" : "no"}`,
-        `Bookmarks: ${Math.abs(bookmarks)}`,
+        `Bookmarks: ${marks(readOutline(doc))}`,
         `Form fields: ${fields}`,
         `Layers: ${doc.catalog.has(N("OCProperties")) ? "yes" : "no"}`,
       ],

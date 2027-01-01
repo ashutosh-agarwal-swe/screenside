@@ -35,7 +35,7 @@ async function guessOutline(js, progress) {
     n = Math.min(js.numPages, 400);
   for (let i = 1; i <= n; i++) {
     progress?.(`Looking for headings, page ${i} of ${n}…`);
-    for (const L of (await pageLines(js, i)).lines) {
+    for (const L of (await pageLines(js, i, { columns: true })).lines) {
       const size = Math.round(L.size * 2) / 2;
       tally.set(size, (tally.get(size) || 0) + L.text.length);
       if (L.text.length <= 120 && /\p{L}/u.test(L.text)) found.push({ size, text: L.text, page: i });
@@ -531,6 +531,8 @@ async function sanitizeDoc(doc, o) {
     });
     keep.length ? p.node.set(N("Annots"), ctx.obj(keep)) : p.node.delete(N("Annots"));
   }
+  /* and the ones no page leads to, such as those of a hidden field */
+  count.actions += dropScripts(doc);
   const marks = readOutline(doc);
   if (marks.length)
     writeOutline(
@@ -644,7 +646,7 @@ async function pdfOutlineText(js, progress) {
     tally = new Map();
   for (let i = 1; i <= js.numPages; i++) {
     progress?.(`Reading page ${i} of ${js.numPages}…`);
-    const ps = paragraphs((await pageLines(js, i)).lines);
+    const ps = paragraphs((await pageLines(js, i, { columns: true })).lines);
     for (const p of ps) tally.set(Math.round(p.size), (tally.get(Math.round(p.size)) || 0) + p.text.length);
     pages.push(ps);
   }
@@ -668,7 +670,7 @@ tool({
   icon: "text",
   keys: "md web page text extract notes ai llm",
   desc: "Turn a PDF's text into Markdown or a simple web page, with headings, paragraphs and lists.",
-  note: "Headings are recognized by their size. Pictures and columns are not carried over, and scanned pages have no text to pull.",
+  note: "Headings are recognized by their size, and columns are read one after the other. Pictures are not carried over, and scanned pages have no text to pull.",
   accept: ["pdf"],
   verb: "Convert",
   options: [
