@@ -108,7 +108,15 @@ test("public contact address uses owner domain with no university email", () => 
     const text = readRoot(...rel);
     assert.ok(!text.includes("unb.ca"), `found university email in ${rel.join("/")}`);
   }
-  assert.ok(readRoot("README.md").includes("founder@joinscreenside.com"));
+  /* the README sends people to GitHub issues, which are public, so a private way in must stay on these */
+  for (const rel of [
+    ["about", "index.html"],
+    ["fr", "about", "index.html"],
+    ["privacy", "index.html"],
+    ["fr", "privacy", "index.html"],
+    ["SECURITY.md"],
+  ])
+    assert.ok(readRoot(...rel).includes("founder@joinscreenside.com"), `no contact address in ${rel.join("/")}`);
   assert.ok(readRoot("about", "index.html").includes("Screenside Signals"));
   assert.ok(!readRoot("about", "index.html").includes("Ashutosh Agarwal"));
 });
