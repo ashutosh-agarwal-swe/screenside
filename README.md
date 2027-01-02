@@ -44,7 +44,7 @@ To check a copy, compute its fingerprint and compare it with that file:
 |---|---|
 | Windows (PowerShell) | `Get-FileHash index.html -Algorithm SHA256` |
 | macOS | `shasum -a 256 index.html` |
-| Linux | `sha256sum index.html` |
+| Other systems | `sha256sum index.html` |
 
 If the two values differ, the copy is not the official one.
 
@@ -85,11 +85,15 @@ The browser tests cover start-up, every tool opening, fixed bugs, the privacy pr
 
 ## Request a feature or report a problem
 
-Email founder@joinscreenside.com. Please do not attach private documents.
+Open an [issue on GitHub](https://github.com/ashutosh-agarwal-swe/screenside/issues). Please do not attach private documents.
 
 ## Support
 
 Screenside is free and stays free. If it saved you time, you can leave a tip at https://ko-fi.com/screenside. This is entirely optional and unlocks nothing.
+
+## How this was built
+
+I designed, tested and shipped this project. Much of the code was written with AI tools under my direction and review.
 
 ## Licence
 
@@ -97,4 +101,4 @@ Screenside is published under the GNU Affero General Public License v3.0. See `L
 
 It bundles third-party libraries under their own licences. See [`THIRD-PARTY-NOTICES.md`](THIRD-PARTY-NOTICES.md).
 
-Screenside (registered as Screenside Signals) is an independent project and is not affiliated with Smallpdf or any other PDF service. It is provided as is, without warranty.
+Screenside is my independent project and is not affiliated with any other PDF service. It is provided as is, without warranty.
